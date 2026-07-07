@@ -450,3 +450,29 @@ Stage Summary:
 - Campaigns now send REAL WhatsApp messages with variable interpolation + formatting.
 - wa-service send is resilient (no more getNumberId timeout, 1 retry).
 - Both services must stay running: Next.js (3000) + wa-service (3001).
+
+---
+Task ID: FLOW-SIM
+Agent: main
+Task: Build Flow Simulator — test flows as WhatsApp conversations
+
+Work Log:
+- Populated Support Ticket Bot flow with a real 13-node graph (Start → Welcome → Choice → Ask Name/Email/Issue → Create Ticket → Confirmation → End, with order-status and human-agent branches).
+- Built `src/components/views/flow-simulator.tsx` — a WhatsApp-style chat simulator that:
+  - Parses the flow's nodes + edges and builds an execution graph
+  - Starts at the Start node, follows edges to execute each node
+  - Node types: start (follow edge), message (show bot bubble with variable interpolation), question (show bot msg + wait for input + save to variable), choice (show options + wait + branch to option.next), action/create_ticket (generate TKT-XXXXXX ID), action (generic), delay (pause), condition (branch by variable), end (stop)
+  - Typing indicator (animated dots) before bot messages, proportional to message length
+  - Variable interpolation: {{name}}, {{email}}, {{issue}}, {{ticket_id}}, {{date}}, {{time}} replaced live
+  - "Captured variables" debug panel at bottom showing all stored vars
+  - WhatsApp-style chat bubbles (bot left, user right with ✓✓ read receipts)
+  - Active node name shown in header, "Bot online" / "typing…" / "Waiting for reply" / "Conversation ended" status
+  - "Run again" button to restart the simulation
+  - Simulator mode banner: "Messages are not sent to real WhatsApp"
+- Fixed node loading in flow-studio-view.tsx: now maps both `kind` and `type` from DB node data (seed uses `data.kind`, editor uses `data.type` — both now set).
+- Wired into Flow Studio: "Test" button now opens the simulator Sheet (was just a toast before).
+- Fixed React hooks ordering: used refs for `executeFrom` (recursive) and `vars` to avoid stale closures + dependency loops. All ref writes in useEffects.
+- Browser-verified end-to-end: opened Support Ticket Bot → clicked Test → full conversation ran: trigger "support" → Welcome + menu → user "1" → ask name → "Punit Sharma" → ask email → "punit@example.com" → ask issue → "My order #4521 was not delivered" → 🎫 Creating ticket → "Thank you, Punit Sharma! Your ticket TKT-730038 has been created. We will reach out to you at punit@example.com shortly." → Flow completed. All 4 variables captured. VLM: 9/10.
+
+Stage Summary:
+- Users can now test any flow by opening it in Flow Studio and clicking "Test". A WhatsApp-style chat panel opens on the right, runs the flow step-by-step with typing indicators, variable interpolation, branching, and ticket creation. No real WhatsApp needed — it's a safe simulator.

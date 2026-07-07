@@ -24,6 +24,7 @@ import {
 } from "reactflow";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
+import { FlowSimulator } from "@/components/views/flow-simulator";
 import {
   Play,
   Zap,
@@ -1473,6 +1474,7 @@ function FlowEditor({ flowId, onClose }: { flowId: string; onClose: () => void }
   const [dirty, setDirty] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [propertiesOpen, setPropertiesOpen] = React.useState(false);
+  const [simulatorOpen, setSimulatorOpen] = React.useState(false);
   const initialFitDone = React.useRef(false);
 
   const nodeTypes = React.useMemo(() => ({ custom: CustomNode }), []);
@@ -1494,8 +1496,11 @@ function FlowEditor({ flowId, onClose }: { flowId: string; onClose: () => void }
           type: "custom",
           position: n.position ?? { x: 0, y: 0 },
           data: {
-            type: n.data?.type ?? "message",
-            label: n.data?.label ?? "Node",
+            kind: n.data?.kind ?? n.data?.type ?? "message",
+            type: n.data?.type ?? n.data?.kind ?? "message",
+            label: n.data?.label ?? n.data?.title ?? "Node",
+            title: n.data?.title ?? n.data?.label ?? "Node",
+            actionType: n.data?.actionType,
             config: n.data?.config ?? {},
           },
         }));
@@ -1670,7 +1675,11 @@ function FlowEditor({ flowId, onClose }: { flowId: string; onClose: () => void }
   };
 
   const handleRunTest = () => {
-    toast.success("Test run started", { description: "Simulating flow execution in preview mode…" });
+    if (nodes.length === 0) {
+      toast.error("No nodes to test", { description: "Add some nodes to the canvas first." });
+      return;
+    }
+    setSimulatorOpen(true);
   };
 
   const handleClose = () => {
@@ -1879,6 +1888,16 @@ function FlowEditor({ flowId, onClose }: { flowId: string; onClose: () => void }
           <PropertiesPanelContent {...propertiesProps} />
         </SheetContent>
       </Sheet>
+
+      {/* Flow simulator — test the flow as a WhatsApp conversation */}
+      <FlowSimulator
+        open={simulatorOpen}
+        onOpenChange={setSimulatorOpen}
+        nodes={nodes as any[]}
+        edges={edges as any[]}
+        trigger={trigger}
+        flowName={name}
+      />
     </div>
   );
 }

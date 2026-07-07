@@ -1,3 +1,2 @@
-2026/07/07-06:02:12.049 5bed Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/shared_proto_db/MANIFEST-000001
-2026/07/07-06:02:12.049 5bed Recovering log #3
-2026/07/07-06:02:12.050 5bed Reusing old log /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/shared_proto_db/000003.log 
+2026/07/07-06:36:00.288 6a01 Creating DB /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/shared_proto_db since it was missing.
+2026/07/07-06:36:00.288 6a01 Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/shared_proto_db/MANIFEST-000001

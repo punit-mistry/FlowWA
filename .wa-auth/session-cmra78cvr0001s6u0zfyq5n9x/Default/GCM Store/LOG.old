@@ -1,3 +1,2 @@
-2026/07/07-05:52:38.074 58e8 Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/GCM Store/MANIFEST-000001
-2026/07/07-05:52:38.074 58e8 Recovering log #3
-2026/07/07-05:52:38.075 58e8 Reusing old log /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/GCM Store/000003.log 
+2026/07/07-06:35:54.488 691c Creating DB /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/GCM Store since it was missing.
+2026/07/07-06:35:54.488 691c Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/GCM Store/MANIFEST-000001

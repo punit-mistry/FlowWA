@@ -1,6 +1,2 @@
-2026/07/07-06:02:11.687 5c1b Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb/MANIFEST-000001
-2026/07/07-06:02:11.703 5c1b Recovering log #3
-2026/07/07-06:02:11.743 5c1b Reusing old log /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb/000003.log 
-2026/07/07-06:02:25.969 5c29 Level-0 table #5: started
-2026/07/07-06:02:25.970 5c29 Level-0 table #5: 20351 bytes OK
-2026/07/07-06:02:25.971 5c29 Delete type=0 #3
+2026/07/07-06:35:59.907 6a2a Creating DB /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb since it was missing.
+2026/07/07-06:35:59.989 6a2a Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb/MANIFEST-000001
