@@ -63,6 +63,7 @@ import { useTheme } from "next-themes";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { FlowWAIcon } from "@/components/flowwa-logo";
+import { LandingPage } from "@/components/landing/landing-page";
 
 // Views
 import { DashboardView } from "@/components/views/dashboard-view";
@@ -90,12 +91,13 @@ const VIEW_COMPONENTS: Record<string, React.ComponentType> = {
 };
 
 export default function Page() {
-  const { view, setView, sidebarCollapsed, toggleSidebar, commandOpen, setCommandOpen } = useApp();
+  const { mode, view, setView, sidebarCollapsed, toggleSidebar, commandOpen, setCommandOpen } = useApp();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notifCount] = React.useState(4);
 
   // Keyboard shortcuts: Cmd/Ctrl+K for command palette, g+letter for nav
   React.useEffect(() => {
+    if (mode === "landing") return;
     let gPressed = false;
     let gTimer: ReturnType<typeof setTimeout> | null = null;
     const handler = (e: KeyboardEvent) => {
@@ -121,7 +123,12 @@ export default function Page() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [setCommandOpen, setView]);
+  }, [setCommandOpen, setView, mode]);
+
+  // Landing page mode — show the marketing site
+  if (mode === "landing") {
+    return <LandingPage />;
+  }
 
   const CurrentView = VIEW_COMPONENTS[view] ?? DashboardView;
 
@@ -182,15 +189,18 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
   return (
     <div className="flex flex-col h-full">
       {/* Logo */}
-      <div className={cn("flex items-center gap-2.5 h-16 px-4 border-b border-sidebar-border", collapsed && "justify-center px-0")}>
+      <button
+        onClick={() => useApp.getState().setMode("landing")}
+        className={cn("flex items-center gap-2.5 h-16 px-4 border-b border-sidebar-border hover:bg-sidebar-accent/50 transition-colors w-full", collapsed && "justify-center px-0")}
+      >
         <FlowWAIcon className="w-8 h-8 shrink-0" />
         {!collapsed && (
-          <div className="flex flex-col leading-none">
+          <div className="flex flex-col leading-none text-left">
             <span className="font-semibold text-[15px] text-sidebar-foreground tracking-tight">FlowWA</span>
             <span className="text-[10px] text-muted-foreground mt-0.5">Build. Automate. Broadcast.</span>
           </div>
         )}
-      </div>
+      </button>
 
       {/* Workspace switcher */}
       {!collapsed && (

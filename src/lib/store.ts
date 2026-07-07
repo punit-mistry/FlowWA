@@ -4,6 +4,8 @@ import { create } from "zustand";
 import type { View } from "@/lib/types";
 
 interface AppState {
+  mode: "landing" | "app";
+  setMode: (m: "landing" | "app") => void;
   view: View;
   setView: (v: View) => void;
   sidebarCollapsed: boolean;
@@ -17,6 +19,8 @@ interface AppState {
 }
 
 export const useApp = create<AppState>((set) => ({
+  mode: "landing",
+  setMode: (m) => set({ mode: m }),
   view: "dashboard",
   setView: (v) => set({ view: v }),
   sidebarCollapsed: false,

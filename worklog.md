@@ -380,3 +380,30 @@ Stage Summary:
 - wa-service is now crash-proof. Real QR codes are generated (`2@...` format). Scan → connected flow works. When WhatsApp logs out (datacenter IP), the service survives, purges stale auth, and generates a fresh QR on reconnect.
 - Test message sending: connected sessions show a "Test" button → dialog → real WhatsApp message delivered.
 - Both services must run: Next.js (3000) + wa-service (3001).
+
+---
+Task ID: LANDING
+Agent: main
+Task: Build animated landing page with full SVG tracking & animations
+
+Work Log:
+- Added `mode: "landing" | "app"` to Zustand store; default "landing".
+- Added landing-page CSS keyframes to globals.css: draw-path, flow-dash, float-y, pulse-ring, spin-slow, drift, gradient-shift, marquee. Plus utility classes: .text-gradient, .bg-grid, .flow-dash, .draw-path, .animate-*.
+- Built `src/components/landing/landing-page.tsx` with 9 sections:
+  1. Nav — sticky glass nav that condenses on scroll, logo + links + "Launch app" CTA.
+  2. Hero — "Build. Automate. Broadcast." gradient headline + animated SVG flow diagram (4 nodes around a pulsing center hub, animated dashed connecting paths, dots moving along paths via <animateMotion>, rotating ring backdrop, floating WhatsApp message bubbles).
+  3. Logos — infinite marquee of company names.
+  4. Stats — 4 animated count-up stats (184M+ messages, 2.4K+ workspaces, 8.9M+ flows, 99.6% delivery).
+  5. Features — 8-card grid (Broadcasting, Flow Studio, Inbox, Tickets, CRM, Analytics, Multi-Session, Security) with colored icon tiles + hover lift.
+  6. HowItWorks — 3 steps with connecting SVG draw-path line + pulse rings.
+  7. Showcase — tabbed (Flow Studio / Bulk Broadcast) with animated SVG flow canvas + phone mockup with staggered chat bubbles.
+  8. Testimonials — 3 cards with star ratings + gradient avatars.
+  9. Pricing — 3 tiers (Starter free / Pro ₹2,999 / Enterprise) with "Most popular" highlight.
+  10. FinalCTA — gradient-mesh card with grid overlay.
+  11. Footer — 4 link columns + social + status indicator.
+- Wired into page.tsx: `mode === "landing"` renders <LandingPage />, hooks called unconditionally (early return after useEffect). Sidebar logo click → setMode("landing") returns to landing.
+- All CTAs ("Launch app", "Start free", "Sign in", pricing buttons) → setMode("app").
+- Verified: bun run lint → 0 errors. Agent-browser: landing renders, SVG flow diagram + bubbles visible, scroll reveals work, "Launch app" → dashboard, logo → back to landing. VLM audit: 9/10, premium, emerald/teal confirmed, no bugs.
+
+Stage Summary:
+- FlowWA now opens on a full marketing landing page with animated SVG flow tracking, path animations, moving dots, floating bubbles, scroll-reveal count-ups, marquee, and a tabbed showcase. Click any CTA to enter the dashboard; click the sidebar logo to return to landing.
