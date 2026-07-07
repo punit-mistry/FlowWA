@@ -1,0 +1,254 @@
+// FlowWA - Enterprise WhatsApp Automation Platform
+// Prisma schema (SQLite). Array fields are stored as JSON strings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String
+  passwordHash  String
+  avatar        String?
+  role          String   @default("owner") // owner | admin | agent | viewer
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  sessions      Session[]
+  contacts      Contact[]
+  chats         Chat[]    @relation("AssignedChats")
+  tickets       Ticket[]  @relation("AssignedTickets")
+  activities    ActivityLog[]
+  memberships   WorkspaceMember[]
+}
+
+model Workspace {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  plan        String   @default("free") // free | pro | enterprise
+  branding    String?  // JSON: {primary, logo}
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     WorkspaceMember[]
+  sessions    Session[]
+  contacts    Contact[]
+  chats       Chat[]
+  campaigns   Campaign[]
+  flows       Flow[]
+  tickets     Ticket[]
+  activities  ActivityLog[]
+}
+
+model WorkspaceMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        String   @default("admin") // owner | admin | agent | viewer
+  invitedAt   DateTime @default(now())
+  joinedAt    DateTime?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model Session {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  userId        String
+  label         String   @default("WhatsApp Session")
+  status        String   @default("disconnected") // disconnected | qr | connecting | connected | reconnecting | auth_failure | logged_out
+  phoneNumber   String?
+  pushName      String?
+  avatarUrl     String?
+  about         String?
+  platform      String?
+  battery       Int?
+  qrData        String?  // last QR string
+  connectedAt   DateTime?
+  lastSeen      DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chats         Chat[]
+  campaigns     Campaign[]
+}
+
+model Contact {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  userId       String?
+  name         String
+  phone        String
+  email        String?
+  company      String?
+  tags         String   @default("[]") // JSON array
+  notes        String?
+  customFields String   @default("{}") // JSON
+  lastMessageAt DateTime?
+  totalMessages Int     @default(0)
+  optOut       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User?     @relation(fields: [userId], references: [id])
+  chats        Chat[]
+  campaignLogs CampaignLog[]
+}
+
+model Chat {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  sessionId    String
+  contactId    String
+  assignedId   String?
+  status       String   @default("open") // open | pending | resolved | closed
+  pinned       Boolean  @default(false)
+  archived     Boolean  @default(false)
+  unread       Int      @default(0)
+  lastMessage  String?
+  lastMessageAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  contact      Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assigned     User?     @relation("AssignedChats", fields: [assignedId], references: [id])
+  messages     Message[]
+  tickets      Ticket[]
+}
+
+model Message {
+  id           String   @id @default(cuid())
+  chatId       String
+  direction    String   // inbound | outbound
+  type         String   @default("text") // text | image | video | audio | document | location | contact
+  body         String
+  mediaUrl     String?
+  fileName     String?
+  status       String   @default("sent") // sent | delivered | read | failed | pending
+  fromMe       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  chat         Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+}
+
+model Campaign {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  sessionId    String
+  name         String
+  message      String   // template body
+  mediaUrl     String?
+  mediaType    String?
+  recipients   String   @default("[]") // JSON array of {name, phone, ...}
+  variables    String   @default("{}") // JSON
+  schedule     String?  // ISO datetime or null for instant
+  recurring    String?  // cron expression
+  status       String   @default("draft") // draft | queued | running | paused | completed | failed | cancelled
+  delayMin     Int      @default(2000)
+  delayMax     Int      @default(5000)
+  total        Int      @default(0)
+  sent         Int      @default(0)
+  delivered    Int      @default(0)
+  read         Int      @default(0)
+  failed       Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  logs         CampaignLog[]
+}
+
+model CampaignLog {
+  id           String   @id @default(cuid())
+  campaignId   String
+  contactId    String?
+  phone        String
+  name         String?
+  status       String   @default("pending") // pending | sent | delivered | read | failed
+  error        String?
+  attempts     Int      @default(0)
+  sentAt       DateTime?
+  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact      Contact? @relation(fields: [contactId], references: [id])
+}
+
+model Flow {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  name         String
+  description  String?
+  nodes        String   @default("[]") // JSON React Flow nodes
+  edges        String   @default("[]") // JSON React Flow edges
+  trigger      String   @default("{}") // JSON trigger config
+  status       String   @default("draft") // draft | published | archived
+  version      Int      @default(1)
+  templateKey  String?  // if created from template
+  runs         Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tickets      Ticket[]
+}
+
+model Ticket {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  chatId       String?
+  flowId       String?
+  assignedId   String?
+  ticketNo     String   @unique // TKT-000123
+  subject      String
+  category     String   @default("general")
+  priority     String   @default("normal") // low | normal | high | urgent
+  status       String   @default("open") // open | pending | resolved | closed | escalated
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  description  String?
+  notes        String   @default("[]") // JSON array of notes
+  history      String   @default("[]") // JSON array
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  closedAt     DateTime?
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chat         Chat?     @relation(fields: [chatId], references: [id])
+  flow         Flow?     @relation(fields: [flowId], references: [id])
+  assigned     User?     @relation("AssignedTickets", fields: [assignedId], references: [id])
+}
+
+model ActivityLog {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  userId       String?
+  type         String   // session.connected | campaign.sent | flow.published | ticket.created | chat.assigned
+  message      String
+  meta         String   @default("{}") // JSON
+  createdAt    DateTime @default(now())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User?     @relation(fields: [userId], references: [id])
+}
+
+model Notification {
+  id           String   @id @default(cuid())
+  title        String
+  body         String
+  type         String   @default("info") // info | success | warning | error
+  read         Boolean  @default(false)
+  link         String?
+  createdAt    DateTime @default(now())
+}
+
+model Setting {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  value        String
+  updatedAt    DateTime @updatedAt
+}
