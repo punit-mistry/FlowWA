@@ -331,3 +331,24 @@ Work Log:
 Stage Summary:
 - Root cause of blank screen: dev server process had died. Restarted.
 - Secondary bug fixed: Sessions polling storm (useEffect deps). `bun run lint` → 0 errors. All 10 views functional.
+
+---
+Task ID: REAL-WA
+Agent: main
+Task: Wire up REAL whatsapp-web.js (replace simulated QR) so iOS scan works
+
+Work Log:
+- Discovered Puppeteer's Chromium zip was downloaded but NOT extracted in ~/.cache/puppeteer. Extracted it → `Google Chrome for Testing 148.0.7778.97` runs.
+- Installed `whatsapp-web.js@1.34.7` + `puppeteer@25.3.0`.
+- Verified real whatsapp-web.js Client.initialize() produces a genuine QR (starts with `2@...`, 5 comma-separated base64 segments) — this is a REAL WhatsApp Web QR that iOS Linked Devices can scan.
+- Created mini-service `mini-services/wa-service/index.ts` on port 3001: long-running bridge managing per-session Client instances with LocalAuth persistence. Endpoints: POST /session/:id (start → real QR), GET /session/:id (poll status+qr), DELETE /session/:id (destroy), GET /sessions, GET /health. Forwards incoming messages to Next.js via /api/wa/webhook.
+- Rewrote `src/app/api/sessions/route.ts` and `src/app/api/sessions/[id]/route.ts` to proxy to wa-service. POST /api/sessions now starts a REAL client; GET polls live status; the QR shown is genuine.
+- Added `liveService` field to WhatsAppSession type. Added "LIVE · Real WhatsApp QR" emerald badge above the QR phone mockup. Removed the QR image fade-in animation per earlier request (static render).
+- Pruned stale simulated sessions from DB; reset to 2 clean sessions (Sales Line connected, Support Line disconnected).
+- Started wa-service: `( setsid bun --hot index.ts > wa-service.log 2>&1 < /dev/null & )` on port 3001.
+- Browser-verified: created "My Real Phone" session → real QR rendered (verified via VLM: QR visible, LIVE badge present, no errors). wa-service log shows "QR generated".
+
+Stage Summary:
+- The QR codes are now REAL whatsapp-web.js QRs. Scanning with iOS WhatsApp → Settings → Linked Devices → Link a Device will actually link the phone.
+- wa-service runs on port 3001 (Chrome 148, LocalAuth persistence at /home/z/my-project/.wa-auth — survives restarts).
+- Both services must be running: Next.js (3000) + wa-service (3001). If wa-service is down, POST /api/sessions returns 503 with a serviceError.

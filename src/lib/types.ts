@@ -34,6 +34,7 @@ export interface WhatsAppSession {
   connectedAt?: string;
   lastSeen?: string;
   qrData?: string;
+  liveService?: boolean;
 }
 
 export interface Contact {

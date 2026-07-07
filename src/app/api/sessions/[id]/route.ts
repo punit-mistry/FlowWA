@@ -1,43 +1,99 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
+const WA_SERVICE = "http://127.0.0.1:3001";
+
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await db.session.findUnique({ where: { id } });
-  if (!session) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  // Pull live state from wa-service
+  let live: any = null;
+  try {
+    const r = await fetch(`${WA_SERVICE}/session/${id}`, { cache: "no-store" });
+    if (r.ok) live = await r.json();
+  } catch {
+    /* service down */
+  }
+
+  const dbSession = await db.session.findUnique({ where: { id } });
+  if (!dbSession && !live) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  // If live status says connected, persist to DB
+  if (live?.status === "connected" && dbSession && dbSession.status !== "connected") {
+    await db.session.update({
+      where: { id },
+      data: {
+        status: "connected",
+        phoneNumber: live.info?.phoneNumber ?? null,
+        pushName: live.info?.pushName ?? null,
+        platform: live.info?.platform ?? null,
+        connectedAt: live.connectedAt ? new Date(live.connectedAt) : new Date(),
+        lastSeen: new Date(),
+        qrData: null,
+      },
+    });
+  } else if (live && dbSession) {
+    // Keep QR in sync for the UI
+    await db.session.update({
+      where: { id },
+      data: { status: live.status, qrData: live.qr ?? null },
+    });
+  }
+
   return NextResponse.json({
-    id: session.id,
-    label: session.label,
-    status: session.status,
-    phoneNumber: session.phoneNumber,
-    pushName: session.pushName,
-    avatarUrl: session.avatarUrl,
-    about: session.about,
-    platform: session.platform,
-    battery: session.battery,
-    connectedAt: session.connectedAt?.toISOString(),
-    lastSeen: session.lastSeen?.toISOString(),
-    qrData: session.qrData,
+    id,
+    label: dbSession?.label,
+    status: live?.status ?? dbSession?.status ?? "disconnected",
+    phoneNumber: live?.info?.phoneNumber ?? dbSession?.phoneNumber,
+    pushName: live?.info?.pushName ?? dbSession?.pushName,
+    avatarUrl: dbSession?.avatarUrl,
+    about: dbSession?.about,
+    platform: live?.info?.platform ?? dbSession?.platform,
+    battery: dbSession?.battery,
+    connectedAt: live?.connectedAt
+      ? new Date(live.connectedAt).toISOString()
+      : dbSession?.connectedAt?.toISOString(),
+    lastSeen: dbSession?.lastSeen?.toISOString(),
+    qrData: live?.qr ?? null,
+    liveService: !!live,
   });
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await db.session.update({ where: { id }, data: { status: "disconnected", qrData: null, connectedAt: null, phoneNumber: null, pushName: null } });
+  // Stop the real client
+  try {
+    await fetch(`${WA_SERVICE}/session/${id}`, { method: "DELETE", cache: "no-store" });
+  } catch {}
+  await db.session.update({
+    where: { id },
+    data: { status: "disconnected", qrData: null, connectedAt: null, phoneNumber: null, pushName: null },
+  });
   return NextResponse.json({ ok: true });
 }
 
-// Regenerate QR
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
+
   if (body.action === "regenerate") {
-    const qrData = `2@${Buffer.from(Math.random().toString(36).slice(2)).toString("base64")},${Date.now()},${Math.random().toString(36).slice(2, 10)}==,regen`;
-    await db.session.update({ where: { id }, data: { status: "qr", qrData } });
-    return NextResponse.json({ qrData });
+    // Restart the real client → produces a fresh QR
+    try {
+      await fetch(`${WA_SERVICE}/session/${id}`, { method: "DELETE", cache: "no-store" });
+    } catch {}
+    const r = await fetch(`${WA_SERVICE}/session/${id}`, { method: "POST", cache: "no-store" });
+    const data = await r.json().catch(() => ({}));
+    await db.session.update({ where: { id }, data: { status: "qr", qrData: data.qr ?? null } });
+    return NextResponse.json({ qrData: data.qr ?? null });
   }
   if (body.action === "disconnect") {
-    await db.session.update({ where: { id }, data: { status: "disconnected", qrData: null, connectedAt: null, phoneNumber: null, pushName: null } });
+    try {
+      await fetch(`${WA_SERVICE}/session/${id}`, { method: "DELETE", cache: "no-store" });
+    } catch {}
+    await db.session.update({
+      where: { id },
+      data: { status: "disconnected", qrData: null, connectedAt: null, phoneNumber: null, pushName: null },
+    });
     return NextResponse.json({ ok: true });
   }
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

@@ -535,6 +535,14 @@ function QrContent({
 
   return (
     <div className="flex flex-col items-center gap-3 flex-1">
+      <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/20">
+        <span className="relative flex h-1.5 w-1.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+        </span>
+        LIVE · Real WhatsApp QR
+      </div>
+
       <QrPhoneMockup session={session} />
 
       <div className="text-center w-full">
