@@ -374,25 +374,17 @@ function QrPhoneMockup({ session }: { session: WhatsAppSession }) {
             <div className="relative">
               <div className="w-36 h-36 rounded-lg bg-white grid place-items-center overflow-hidden">
                 {qrUrl ? (
-                  <motion.img
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.3, ease: EASE }}
+                  <img
                     src={qrUrl}
                     alt="WhatsApp QR code"
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <div className="w-full h-full animate-pulse bg-zinc-100 dark:bg-zinc-800" />
+                  <div className="w-full h-full bg-zinc-100 dark:bg-zinc-800" />
                 )}
               </div>
               {qrUrl && (
-                <motion.div
-                  className="absolute inset-x-2 h-0.5 bg-emerald-400 shadow-[0_0_10px_2px] shadow-emerald-400/70 rounded-full"
-                  initial={{ top: 4 }}
-                  animate={{ top: [4, 132, 4] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                />
+                <div className="absolute inset-1.5 rounded-md ring-1 ring-emerald-500/30 pointer-events-none" />
               )}
               <div className="absolute -top-1 -left-1 w-3.5 h-3.5 border-t-2 border-l-2 border-emerald-500 rounded-tl-md" />
               <div className="absolute -top-1 -right-1 w-3.5 h-3.5 border-t-2 border-r-2 border-emerald-500 rounded-tr-md" />
