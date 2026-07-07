@@ -41,9 +41,11 @@ import {
   Hash,
   MessageCircle,
   Eye,
+  Send,
   type LucideIcon,
 } from "lucide-react";
 import QRCode from "qrcode";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { WhatsAppSession, SessionStatus } from "@/lib/types";
@@ -431,11 +433,13 @@ function ConnectedContent({
   busy,
   onDisconnect,
   onViewDetails,
+  onSendTest,
 }: {
   session: WhatsAppSession;
   busy: boolean;
   onDisconnect: () => void;
   onViewDetails: () => void;
+  onSendTest: (s: WhatsAppSession) => void;
 }) {
   return (
     <div className="flex flex-col gap-3 flex-1">
@@ -504,13 +508,21 @@ function ConnectedContent({
           <Eye className="w-3.5 h-3.5" /> Details
         </Button>
         <Button
+          variant="default"
+          size="sm"
+          className="flex-1"
+          onClick={() => onSendTest(session)}
+        >
+          <Send className="w-3.5 h-3.5" /> Test
+        </Button>
+        <Button
           variant="outline"
           size="sm"
           className="flex-1 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:text-rose-600"
           onClick={onDisconnect}
           disabled={busy}
         >
-          <Power className="w-3.5 h-3.5" /> Disconnect
+          <Power className="w-3.5 h-3.5" />
         </Button>
       </div>
     </div>
@@ -644,6 +656,7 @@ function SessionCard({
   onDisconnect,
   onRegenerate,
   onViewDetails,
+  onSendTest,
 }: {
   session: WhatsAppSession;
   justConnected: boolean;
@@ -651,6 +664,7 @@ function SessionCard({
   onDisconnect: () => void;
   onRegenerate: () => void;
   onViewDetails: () => void;
+  onSendTest: (s: WhatsAppSession) => void;
 }) {
   const isQr = PENDING_STATUSES.includes(session.status);
   const isConnected = session.status === "connected";
@@ -739,6 +753,7 @@ function SessionCard({
           busy={busy}
           onDisconnect={onDisconnect}
           onViewDetails={onViewDetails}
+          onSendTest={onSendTest}
         />
       )}
       {isQr && (
@@ -990,6 +1005,10 @@ export function SessionsView() {
   const [detailsId, setDetailsId] = React.useState<string | null>(null);
   const [justConnected, setJustConnected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState<Set<string>>(new Set());
+  const [testSession, setTestSession] = React.useState<WhatsAppSession | null>(null);
+  const [testPhone, setTestPhone] = React.useState("");
+  const [testMsg, setTestMsg] = React.useState("");
+  const [sending, setSending] = React.useState(false);
 
   const fetchSessions = React.useCallback(async () => {
     try {
@@ -1191,6 +1210,42 @@ export function SessionsView() {
     }
   }
 
+  function handleSendTest(s: WhatsAppSession) {
+    setTestSession(s);
+    // Pre-fill with the connected number's own phone (minus +) so user can
+    // test by sending to themselves.
+    setTestPhone(s.phoneNumber ? s.phoneNumber.replace(/[^\d]/g, "") : "");
+    setTestMsg("✅ FlowWA test message — your WhatsApp connection is working!");
+  }
+
+  async function doSendTest() {
+    if (!testSession || !testPhone.trim()) return;
+    setSending(true);
+    try {
+      const res = await fetch("/api/wa/send-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: testSession.id,
+          to: testPhone.trim(),
+          message: testMsg.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Send failed");
+      toast.success("Test message sent!", {
+        description: `Delivered to ${testPhone.trim()}`,
+      });
+      setTestSession(null);
+    } catch (e: any) {
+      toast.error("Failed to send test message", {
+        description: e?.message || "Make sure the session is connected.",
+      });
+    } finally {
+      setSending(false);
+    }
+  }
+
   // Derived stats
   const total = sessions?.length ?? 0;
   const connectedCount =
@@ -1325,6 +1380,7 @@ export function SessionsView() {
                   onDisconnect={() => handleDisconnect(s.id)}
                   onRegenerate={() => handleRegenerate(s.id)}
                   onViewDetails={() => setDetailsId(s.id)}
+                  onSendTest={handleSendTest}
                 />
               </motion.div>
             ))}
@@ -1347,6 +1403,73 @@ export function SessionsView() {
         session={detailSession}
         onOpenChange={(o) => !o && setDetailsId(null)}
       />
+
+      {/* Send test message dialog */}
+      <Dialog open={!!testSession} onOpenChange={(o) => !o && setTestSession(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Send className="w-4 h-4 text-primary" />
+              Send test message
+            </DialogTitle>
+            <DialogDescription>
+              Send a real WhatsApp message from{" "}
+              <span className="font-medium text-foreground">
+                {testSession?.label}
+              </span>{" "}
+              ({testSession?.phoneNumber}) to verify the connection works.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="test-phone" className="text-xs font-medium">
+                Recipient number (with country code)
+              </Label>
+              <Input
+                id="test-phone"
+                placeholder="e.g. 919876543210"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value.replace(/[^\d]/g, ""))}
+                className="font-mono"
+                inputMode="numeric"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Tip: use your own number to test. No + or spaces needed.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="test-msg" className="text-xs font-medium">
+                Message
+              </Label>
+              <Textarea
+                id="test-msg"
+                rows={3}
+                value={testMsg}
+                onChange={(e) => setTestMsg(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTestSession(null)} disabled={sending}>
+              Cancel
+            </Button>
+            <Button
+              onClick={doSendTest}
+              disabled={sending || !testPhone.trim()}
+            >
+              {sending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> Sending…
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4 mr-1.5" /> Send message
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

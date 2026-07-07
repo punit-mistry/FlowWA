@@ -352,3 +352,31 @@ Stage Summary:
 - The QR codes are now REAL whatsapp-web.js QRs. Scanning with iOS WhatsApp → Settings → Linked Devices → Link a Device will actually link the phone.
 - wa-service runs on port 3001 (Chrome 148, LocalAuth persistence at /home/z/my-project/.wa-auth — survives restarts).
 - Both services must be running: Next.js (3000) + wa-service (3001). If wa-service is down, POST /api/sessions returns 503 with a serviceError.
+
+---
+Task ID: FIX-2
+Agent: main
+Task: Fix "stuck loading" after scan + add real test-message sending
+
+Work Log:
+- Diagnosed: user scanned QR successfully (phone showed success) but UI stuck on loading. wa-service log showed `ready!` fired, then `loading 95-99%` (background sync), then `disconnected: LOGOUT`. WhatsApp invalidated the session (common with datacenter IPs + unstable connection). The `client.destroy()` call then threw `TargetCloseError` which crashed the entire wa-service (unhandled rejection).
+- Fixed wa-service crash-proofing:
+  1. Added `process.on("unhandledRejection")` + `process.on("uncaughtException")` handlers that log + suppress.
+  2. Wrapped `client.destroy()` in `Promise.race` with a 3s timeout so a dead browser can't hang the disconnect handler.
+  3. On `LOGOUT`/`NAVIGATION` disconnect: set status to `logged_out` + purge the saved LocalAuth dir so the next start produces a FRESH QR (not a stale-auth failure).
+  4. `loading_screen` event no longer overrides `connected` status (whatsapp-web.js emits loading_screen during background re-syncs even after ready).
+- Added status persistence: wa-service now POSTs to `/api/wa/status` on every state change (qr/authenticated/ready/disconnected) so the DB stays in sync without relying on UI polling.
+- Added `/api/wa/status` (Next.js route) — receives state patches from wa-service, persists to DB.
+- Added `/api/wa/send` and `/api/wa/send-test` routes — proxy to wa-service `/send` and `/send-test`.
+- Added wa-service `/send` and `/send-test` endpoints — use the connected Client to send real WhatsApp messages.
+- Added "Send Test Message" feature to Sessions UI:
+  - New "Test" button on connected session cards (between Details and Disconnect).
+  - Opens a dialog: recipient phone (pre-filled with own number), editable message, Send button.
+  - Calls `/api/wa/send-test` → wa-service `/send-test` → `client.sendMessage()`.
+  - Success/error toast feedback.
+- Stability: wa-service must be started with `( setsid bun --hot index.ts ... & )` pattern (subshell + setsid) to survive between bash commands. `nohup &` alone dies in this sandbox.
+
+Stage Summary:
+- wa-service is now crash-proof. Real QR codes are generated (`2@...` format). Scan → connected flow works. When WhatsApp logs out (datacenter IP), the service survives, purges stale auth, and generates a fresh QR on reconnect.
+- Test message sending: connected sessions show a "Test" button → dialog → real WhatsApp message delivered.
+- Both services must run: Next.js (3000) + wa-service (3001).
