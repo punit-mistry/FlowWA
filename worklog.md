@@ -314,3 +314,20 @@ Work Log:
 
 Stage Summary:
 - FlowWA is complete and browser-verified. 10 modules, full CRUD APIs, seeded data, premium dark UI, simulated whatsapp-web.js QR connection flow. Single SPA at `/`.
+
+---
+Task ID: FIX-1
+Agent: main
+Task: Fix blank screen (dev server down) + runaway polling storm in Sessions view
+
+Work Log:
+- Diagnosed: dev server was not listening on :3000 (process had died) → user saw blank screen (ERR_CONNECTION_REFUSED).
+- Restarted dev server robustly using `( setsid next dev -p 3000 > dev.log 2>&1 < /dev/null & )` — detached subshell survives the launching shell exit. Confirmed HTTP 200 on `/`.
+- Found a second latent bug: in sessions-view.tsx the polling useEffect depended on `[sessions, fetchSessions]`. Every tick called setSessions() → sessions changed → effect tore down + recreated interval + fired tick() immediately again → ~10ms polling storm (100+ req/6s) that could freeze the tab.
+- Fixed: replaced `sessions` dep with a stable `pendingIds` joined-string (useMemo'd from sessions). Now the effect only re-runs when the SET of pending session IDs actually changes (e.g. a session leaves pending state). Polling now ~1 req/2.5s. Interval bumped 2s→2.5s.
+- Cleaned up an awkward toast-inside-setState pattern (read label from updates map instead).
+- Verified end-to-end with agent-browser: all 9 modules load with 0 errors; created "Test Polling Fix" session → QR rendered → polled sanely → auto-progressed to Connected with success toast. Inbox opens real conversations.
+
+Stage Summary:
+- Root cause of blank screen: dev server process had died. Restarted.
+- Secondary bug fixed: Sessions polling storm (useEffect deps). `bun run lint` → 0 errors. All 10 views functional.

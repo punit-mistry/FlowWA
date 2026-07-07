@@ -1008,20 +1008,32 @@ export function SessionsView() {
     fetchSessions();
   }, [fetchSessions]);
 
-  // Poll pending sessions for status changes
+  // Poll pending sessions for status changes.
+  // IMPORTANT: depend only on the stable list of pending IDs (joined string),
+  // NOT on the full `sessions` array — otherwise every status update re-runs
+  // the effect, recreates the interval, and fires tick() again → polling storm.
+  const pendingIds = React.useMemo(
+    () =>
+      (sessions ?? [])
+        .filter((s) => PENDING_STATUSES.includes(s.status))
+        .map((s) => s.id)
+        .join(","),
+    [sessions],
+  );
+
   React.useEffect(() => {
-    if (!sessions) return;
-    const pending = sessions.filter((s) => PENDING_STATUSES.includes(s.status));
-    if (pending.length === 0) return;
+    if (!pendingIds) return;
+    const ids = pendingIds.split(",").filter(Boolean);
+    if (ids.length === 0) return;
 
     let cancelled = false;
 
     async function tick() {
       const results = await Promise.all(
-        pending.map((s) =>
-          fetch(`/api/sessions/${s.id}`)
+        ids.map((id) =>
+          fetch(`/api/sessions/${id}`)
             .then((r) => r.json())
-            .then((data: WhatsAppSession) => ({ id: s.id, data }))
+            .then((data: WhatsAppSession) => ({ id, data }))
             .catch(() => null),
         ),
       );
@@ -1056,8 +1068,8 @@ export function SessionsView() {
           return next;
         });
         newlyConnected.forEach((id) => {
-          const s = sessions.find((x) => x.id === id);
-          toast.success(`${s?.label || "Session"} connected`, {
+          const u = updates.get(id);
+          toast.success(`${u?.label || "Session"} connected`, {
             description: "WhatsApp session is live and ready.",
           });
         });
@@ -1075,12 +1087,12 @@ export function SessionsView() {
     }
 
     tick();
-    const interval = setInterval(tick, 2000);
+    const interval = setInterval(tick, 2500);
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [sessions, fetchSessions]);
+  }, [pendingIds, fetchSessions]);
 
   // Create a new session (optimistic add)
   async function handleCreate() {
