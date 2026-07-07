@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeCampaign } from "@/lib/serialize";
 
-const WA_SERVICE = "http://127.0.0.1:3001";
+const WA_SERVICE = "http://127.0.0.1:3002";
 
 export async function GET() {
   const campaigns = await db.campaign.findMany({
@@ -14,8 +14,16 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const body = await req.json();
   const ws = await db.workspace.findFirst();
-  const session = await db.session.findFirst({ where: { status: "connected" } });
-  if (!session) return NextResponse.json({ error: "No connected WhatsApp session. Connect WhatsApp first." }, { status: 400 });
+
+  // Use the sessionId from the request, or fall back to the first connected session
+  let session;
+  if (body.sessionId) {
+    session = await db.session.findUnique({ where: { id: body.sessionId } });
+    if (!session) return NextResponse.json({ error: "Specified session not found" }, { status: 400 });
+  } else {
+    session = await db.session.findFirst({ where: { status: "connected" } });
+    if (!session) return NextResponse.json({ error: "No connected WhatsApp session. Connect WhatsApp first." }, { status: 400 });
+  }
 
   const recipients = body.recipients ?? [];
   const campaign = await db.campaign.create({
@@ -90,12 +98,12 @@ async function sendCampaignForReal(
     }
 
     const phone = String(r.phone || "").replace(/[^\d]/g, "");
-    const interpolated = interpolate(messageTemplate, r);
+    const interpolated = interpolate(messageTemplate, { ...r, phone });
 
-    // Try to find an existing contact to link the log
+    // Try to find an existing contact to link the log (match by full phone)
     let contactId: string | undefined;
     try {
-      const contact = await db.contact.findFirst({ where: { phone: { contains: phone.slice(-10) } } });
+      const contact = await db.contact.findFirst({ where: { phone: { contains: phone } } });
       contactId = contact?.id;
     } catch {}
 
@@ -135,25 +143,23 @@ async function sendCampaignForReal(
       });
     } catch {}
 
-    // Update counters
+    // Update counters (use increment to avoid race conditions)
     try {
-      const c = await db.campaign.findUnique({ where: { id: campaignId } });
-      if (!c) return;
       const patch: any = {
-        sent: c.sent + 1,
+        sent: { increment: 1 },
       };
       if (status === "sent") {
-        patch.delivered = c.delivered + 1;
-        patch.read = c.read; // read comes later, not tracked here
+        patch.delivered = { increment: 1 };
       } else {
-        patch.failed = c.failed + 1;
+        patch.failed = { increment: 1 };
       }
-      // Mark completed when all recipients processed
-      const sent = c.sent + 1;
-      if (sent >= c.total) {
-        patch.status = "completed";
+      const updated = await db.campaign.update({
+        where: { id: campaignId, total: { gt: 0 } },
+        data: patch,
+      });
+      if (updated.sent >= updated.total) {
+        await db.campaign.update({ where: { id: campaignId, status: { not: "cancelled" } }, data: { status: "completed" } });
       }
-      await db.campaign.update({ where: { id: campaignId }, data: patch });
     } catch (e: any) {
       console.log(`[campaign:${campaignId}] counter update error: ${e?.message}`);
     }

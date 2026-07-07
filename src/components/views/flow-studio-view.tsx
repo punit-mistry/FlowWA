@@ -1597,7 +1597,7 @@ function FlowEditor({ flowId, onClose }: { flowId: string; onClose: () => void }
       },
       selected: true,
     };
-    setNodes((nds) => nds.map((n) => ({ ...n, selected: false })).concat(newNode));
+    setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), newNode]);
     setSelectedNodeId(id);
     setDirty(true);
   }, [rfInstance, setNodes]);

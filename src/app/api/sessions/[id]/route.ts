@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-const WA_SERVICE = "http://127.0.0.1:3001";
+const WA_SERVICE = "http://127.0.0.1:3002";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

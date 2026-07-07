@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const WA_SERVICE = "http://127.0.0.1:3001";
+const WA_SERVICE = "http://127.0.0.1:3002";
 
 // Proxy a real message send to the wa-service.
 // Body: { sessionId, to, message }

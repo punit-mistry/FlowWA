@@ -64,6 +64,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { FlowWAIcon } from "@/components/flowwa-logo";
 import { LandingPage } from "@/components/landing/landing-page";
+import type { View } from "@/lib/types";
 
 // Views
 import { DashboardView } from "@/components/views/dashboard-view";

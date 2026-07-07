@@ -52,3 +52,15 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# WhatsApp auth data
+.wa-auth/
+.wwebjs_cache/
+*.log
+_clean.mjs
+_clean2.mjs
+_debug2.mjs
+check-db.mjs
+prisma/db/
+package-lock.json
+mini-services/wa-service/package-lock.json

@@ -6,6 +6,12 @@ import { createServer } from "http";
 import { Client, LocalAuth, type Message as WAMessage } from "whatsapp-web.js";
 import puppeteer from "puppeteer";
 import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const AUTH_DIR = path.join(__dirname, "../../.wa-auth");
 
 // CRITICAL: never let the service die from an unhandled rejection.
 // Puppeteer/whatsapp-web.js throw async errors (TargetCloseError, etc.)
@@ -17,12 +23,10 @@ process.on("uncaughtException", (err) => {
   console.log("[wa-service] uncaughtException (suppressed):", String(err?.message || err).slice(0, 200));
 });
 
-const PORT = 3001;
-const NEXTJS = "http://127.0.0.1:3000";
+const PORT = 3002;
+const NEXTJS = "http://127.0.0.1:3001";
 
-// Resolve Chrome executable (puppeteer v25 returns a Promise)
-const chromePath = await puppeteer.executablePath();
-console.log("[wa-service] Using Chrome at:", chromePath);
+let chromePath = "";
 
 interface SessionState {
   client: Client | null;
@@ -105,7 +109,7 @@ async function startSession(id: string, force: boolean = false): Promise<Session
   sessions.set(id, state);
 
   const client = new Client({
-    authStrategy: new LocalAuth({ clientId: id, dataPath: "/home/z/my-project/.wa-auth" }),
+    authStrategy: new LocalAuth({ clientId: id, dataPath: AUTH_DIR }),
     puppeteer: {
       executablePath: chromePath,
       headless: "new" as any,
@@ -235,7 +239,7 @@ async function startSession(id: string, force: boolean = false): Promise<Session
     if (wasLogout) {
       console.log(`[wa-service] [${id}] LOGOUT — purging saved auth for fresh QR`);
       try {
-        const authDir = `/home/z/my-project/.wa-auth/session-${id}`;
+        const authDir = path.join(AUTH_DIR, `session-${id}`);
         fs.rmSync(authDir, { recursive: true, force: true });
       } catch {}
     }
@@ -243,16 +247,37 @@ async function startSession(id: string, force: boolean = false): Promise<Session
 
   client.on("message", (msg: WAMessage) => {
     try {
+      console.log(msg,"senders mess")
+      const fromJid = msg.from || "";
+      const userPart = fromJid.split("@")[0] || "";
+      const parts = userPart.split(":");
+      const phone = parts[0] || userPart;
+      console.log(`[wa-service] [${id}] FULL MSG:`, JSON.stringify({
+        from: msg.from,
+        author: msg.author,
+        to: msg.to,
+        fromMe: msg.fromMe,
+        body: msg.body,
+        type: msg.type,
+        timestamp: msg.timestamp,
+        deviceType: msg.deviceType,
+        isForwarded: msg.isForwarded,
+        isStatus: msg.isStatus,
+        isStarred: msg.isStarred,
+      }));
+      
       fetch(`${NEXTJS}/api/wa/webhook`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: id,
-          from: msg.from,
+          from: fromJid,
+          phoneNum: phone,
           fromMe: msg.fromMe,
           body: msg.body,
           timestamp: msg.timestamp,
           type: msg.type,
+          message:msg
         }),
       }).catch(() => {});
     } catch {}
@@ -289,7 +314,7 @@ async function stopSession(id: string) {
 // on timeout makes the send resilient.
 async function doSend(s: SessionState, phone: string, message: string) {
   const client = s.client!;
-  const chatId = `${phone}@c.us`;
+  const chatId = phone.includes("@") ? phone : `${phone}@c.us`;
   console.log(`[wa-service] sending to ${phone} ...`);
 
   let lastErr: any = null;
@@ -390,7 +415,8 @@ const server = createServer(async (req, res) => {
     if (!s?.client || !s.ready) {
       return send(res, 400, { error: "Session not ready. Connect WhatsApp first.", status: s?.status ?? "unknown" });
     }
-    const phone = String(body.to || "").replace(/[^\d]/g, "");
+    const rawTo = String(body.to || "");
+    const phone = rawTo.includes("@") ? rawTo : rawTo.replace(/[^\d]/g, "");
     if (phone.length < 8) {
       return send(res, 400, { error: "Invalid number. Include country code, e.g. 918286075880" });
     }
@@ -413,7 +439,8 @@ const server = createServer(async (req, res) => {
     if (!s?.client || !s.ready) {
       return send(res, 400, { error: "Session not ready. Scan QR and connect first." });
     }
-    const phone = String(body.to || "").replace(/[^\d]/g, "");
+    const rawTo = String(body.to || "");
+    const phone = rawTo.includes("@") ? rawTo : rawTo.replace(/[^\d]/g, "");
     if (phone.length < 8) {
       return send(res, 400, { error: "Invalid number. Include country code, e.g. 918286075880" });
     }
@@ -454,15 +481,22 @@ const server = createServer(async (req, res) => {
   send(res, 404, { error: "Not found", path });
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`[wa-service] FlowWA WhatsApp bridge listening on http://127.0.0.1:${PORT}`);
-  console.log("[wa-service] Endpoints:");
-  console.log("  POST   /session/:id   start (returns real QR)");
-  console.log("  GET    /session/:id   poll status + qr");
-  console.log("  DELETE /session/:id   disconnect + destroy");
-  console.log("  GET    /sessions      list active");
-  console.log("  POST   /send          send a message {sessionId, to, message}");
-  console.log("  POST   /send-test     quick test {sessionId, to, message?}");
-  console.log("  GET    /info/:id      get session info");
-  console.log("  GET    /health        health check");
-});
+async function main() {
+  chromePath = await puppeteer.executablePath().catch(() => "");
+  console.log("[wa-service] Using Chrome at:", chromePath);
+
+  server.listen(PORT, "127.0.0.1", () => {
+    console.log(`[wa-service] FlowWA WhatsApp bridge listening on http://127.0.0.1:${PORT}`);
+    console.log("[wa-service] Endpoints:");
+    console.log("  POST   /session/:id   start (returns real QR)");
+    console.log("  GET    /session/:id   poll status + qr");
+    console.log("  DELETE /session/:id   disconnect + destroy");
+    console.log("  GET    /sessions      list active");
+    console.log("  POST   /send          send a message {sessionId, to, message}");
+    console.log("  POST   /send-test     quick test {sessionId, to, message?}");
+    console.log("  GET    /info/:id      get session info");
+    console.log("  GET    /health        health check");
+  });
+}
+
+main();

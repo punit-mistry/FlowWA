@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-const WA_SERVICE = "http://127.0.0.1:3001";
+const WA_SERVICE = "http://127.0.0.1:3002";
 
 export async function GET() {
   // Sync DB session records with the wa-service live state
@@ -13,14 +13,21 @@ export async function GET() {
   } catch {
     /* service down — fall back to DB */
   }
-  const liveMap = new Map(live.map((s: any) => [s.id, s]));
+  const liveSessionIds = new Set(live.map((s: any) => s.id));
+
+  // Auto-restart sessions that are connected in DB but not live in wa-service
+  // (happens when wa-service restarts — LocalAuth reconnects without QR)
+  for (const s of dbSessions) {
+    if ((s.status === "connected" || s.status === "qr" || s.status === "connecting") && !liveSessionIds.has(s.id)) {
+      fetch(`${WA_SERVICE}/session/${s.id}`, { method: "POST", cache: "no-store" }).catch(() => {});
+    }
+  }
 
   const out = dbSessions.map((s) => {
-    const lv = liveMap.get(s.id);
+    const lv = live.find((x: any) => x.id === s.id);
     return {
       id: s.id,
       label: s.label,
-      // Prefer live status when the wa-service is actually running this session
       status: lv?.status ?? s.status,
       phoneNumber: lv?.info?.phoneNumber ?? s.phoneNumber,
       pushName: lv?.info?.pushName ?? s.pushName,
@@ -42,12 +49,25 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const label = body.label ?? "WhatsApp Session";
 
-  const ws = await db.workspace.findFirst({ include: { members: true } });
-  const ownerId = ws?.members?.find((m) => m.role === "owner")?.userId ?? ws?.members?.[0]?.userId ?? "";
+  // Ensure a workspace + owner user exist (auto-provision if DB is fresh)
+  let ws = await db.workspace.findFirst({ include: { members: true } });
+  if (!ws) {
+    const user = await db.user.create({
+      data: { email: "admin@flowwa.local", name: "Admin", passwordHash: "", role: "owner" },
+    });
+    const newWs = await db.workspace.create({
+      data: { name: "My Workspace", slug: "my-workspace" },
+    });
+    await db.workspaceMember.create({
+      data: { workspaceId: newWs.id, userId: user.id, role: "owner" },
+    });
+    ws = (await db.workspace.findFirst({ where: { id: newWs.id }, include: { members: true } }))!;
+  }
+  const ownerId = ws.members?.find((m) => m.role === "owner")?.userId ?? ws.members?.[0]?.userId ?? "";
 
   // Create the DB record first (disconnected until wa-service confirms QR)
   const session = await db.session.create({
-    data: { label, status: "connecting", workspaceId: ws?.id ?? "", userId: ownerId },
+    data: { label, status: "connecting", workspaceId: ws.id, userId: ownerId },
   });
 
   // Ask the wa-service to start a real client — this spawns Puppeteer + WhatsApp Web

@@ -1259,7 +1259,19 @@ export function SessionsView() {
 
   if (sessions === null) return <SessionsSkeleton />;
   if (sessions.length === 0)
-    return <EmptyState onCreate={() => setCreateOpen(true)} />;
+    return (
+      <>
+        <EmptyState onCreate={() => setCreateOpen(true)} />
+        <CreateSessionDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          label={label}
+          onLabelChange={setLabel}
+          onCreate={handleCreate}
+          creating={creating}
+        />
+      </>
+    );
 
   return (
     <div className="h-full overflow-y-auto scroll-thin">
