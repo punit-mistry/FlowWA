@@ -429,3 +429,24 @@ Work Log:
 
 Stage Summary:
 - Message sending now works. Phone number correctly fetched (+918286075880, Punit, iPhone). Messages delivered to WhatsApp. Timeouts prevent UI hangs. Number validation catches invalid numbers. The WhatsApp Web page can still get sluggish after many rapid sends — restarting the session (Disconnect → Reconnect) fixes it.
+
+---
+Task ID: FIX-502
+Agent: main
+Task: Fix 502 errors on campaign send + Flow Studio
+
+Work Log:
+- Diagnosed: Next.js dev server had crashed (memory pressure from running Chrome/Puppeteer + Next.js in 4GB sandbox) → Caddy returned 502. Restarted Next.js (setsid subshell pattern).
+- Upgraded campaign POST route to send REAL WhatsApp messages via wa-service instead of just simulating:
+  - New `sendCampaignForReal()` background task: interpolates {{name}}/{{phone}}/{{email}}/{{company}}/{{date}}/{{time}} variables, sends each recipient via wa-service /send, respects delayMin/delayMax, updates counters + creates campaign logs in real time, marks completed when done.
+  - Respects campaign cancellation (checks status before each send).
+  - Links logs to existing contacts by phone suffix.
+- Fixed wa-service `doSend()` resilience: removed the separate `getNumberId()` validation call (was timing out frequently under load — it's an extra round-trip). Now sends directly to `phone@c.us` (whatsapp-web.js resolves internally). Added 1 retry on timeout.
+- Verified end-to-end: sent "Diwali Mega Sale Blast" campaign to 918286075880 → delivered successfully (status=completed, sent=1, delivered=1, failed=0) on first attempt. Message included full WhatsApp formatting (*bold*, _italic_, ~strike~, `code`) + variable interpolation ({{name}}→Vikram Patel, {{date}}→today's date).
+- Verified Flow Studio save: PUT /api/flows/[id] → 200, version increments.
+
+Stage Summary:
+- 502 root cause: Next.js crashed under memory pressure. Restarted.
+- Campaigns now send REAL WhatsApp messages with variable interpolation + formatting.
+- wa-service send is resilient (no more getNumberId timeout, 1 retry).
+- Both services must stay running: Next.js (3000) + wa-service (3001).

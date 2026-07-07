@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeCampaign } from "@/lib/serialize";
 
+const WA_SERVICE = "http://127.0.0.1:3001";
+
 export async function GET() {
   const campaigns = await db.campaign.findMany({
     orderBy: { createdAt: "desc" },
@@ -13,7 +15,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const ws = await db.workspace.findFirst();
   const session = await db.session.findFirst({ where: { status: "connected" } });
-  if (!session) return NextResponse.json({ error: "No connected WhatsApp session" }, { status: 400 });
+  if (!session) return NextResponse.json({ error: "No connected WhatsApp session. Connect WhatsApp first." }, { status: 400 });
 
   const recipients = body.recipients ?? [];
   const campaign = await db.campaign.create({
@@ -36,37 +38,138 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  // Simulate sending progress for instant campaigns
+  // Actually send messages via the wa-service (real WhatsApp delivery).
+  // Runs in the background; the UI polls /api/campaigns/[id] for progress.
   if (!body.schedule && recipients.length > 0) {
-    simulateCampaignProgress(campaign.id, recipients.length);
+    sendCampaignForReal(campaign.id, session.id, body.message, recipients, body.delayMin ?? 2000, body.delayMax ?? 5000).catch((e) => {
+      console.log("[campaign] background send error:", e?.message);
+    });
   }
 
   return NextResponse.json(serializeCampaign(campaign));
 }
 
-// Simulate sending: increment counters over time
-function simulateCampaignProgress(campaignId: string, total: number) {
-  let sent = 0;
-  const interval = setInterval(async () => {
-    const batch = Math.min(Math.ceil(total / 20) + 1, total - sent);
-    sent += batch;
-    const failed = Math.floor(batch * 0.02);
-    const delivered = batch - failed;
-    const read = Math.floor(delivered * 0.7);
+// Interpolate {{variables}} in the message template using recipient fields
+function interpolate(msg: string, r: any): string {
+  const now = new Date();
+  const vars: Record<string, string> = {
+    name: r.name ?? "",
+    phone: r.phone ?? "",
+    email: r.email ?? "",
+    company: r.company ?? "",
+    date: now.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+    time: now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+    ...(r.customFields ?? {}),
+  };
+  return msg.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// Send each recipient a real WhatsApp message via the wa-service, with a
+// random delay between delayMin and delayMax. Updates campaign counters +
+// creates campaign logs in real time.
+async function sendCampaignForReal(
+  campaignId: string,
+  sessionId: string,
+  messageTemplate: string,
+  recipients: any[],
+  delayMin: number,
+  delayMax: number,
+) {
+  console.log(`[campaign:${campaignId}] starting real send to ${recipients.length} recipients via session ${sessionId}`);
+  // Resolve the contact for each recipient (best-effort) to link logs
+  for (const r of recipients) {
+    // Check if campaign was cancelled
+    const current = await db.campaign.findUnique({ where: { id: campaignId } });
+    if (!current || current.status === "cancelled") {
+      console.log(`[campaign:${campaignId}] stopped (deleted or cancelled)`);
+      return;
+    }
+
+    const phone = String(r.phone || "").replace(/[^\d]/g, "");
+    const interpolated = interpolate(messageTemplate, r);
+
+    // Try to find an existing contact to link the log
+    let contactId: string | undefined;
     try {
-      const c = await db.campaign.findUnique({ where: { id: campaignId } });
-      if (!c) { clearInterval(interval); return; }
-      await db.campaign.update({
-        where: { id: campaignId },
+      const contact = await db.contact.findFirst({ where: { phone: { contains: phone.slice(-10) } } });
+      contactId = contact?.id;
+    } catch {}
+
+    let status: "sent" | "failed" = "failed";
+    let errorMsg: string | undefined;
+
+    try {
+      const res = await fetch(`${WA_SERVICE}/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, to: phone, message: interpolated }),
+        signal: AbortSignal.timeout(50000),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        status = "sent";
+      } else {
+        errorMsg = data.error || `HTTP ${res.status}`;
+      }
+    } catch (e: any) {
+      errorMsg = e?.name === "TimeoutError" ? "Send timed out (wa-service slow)" : (e?.message ?? "network error");
+    }
+
+    // Write the campaign log
+    try {
+      await db.campaignLog.create({
         data: {
-          sent: c.sent + batch,
-          delivered: c.delivered + delivered,
-          read: c.read + read,
-          failed: c.failed + failed,
-          status: sent >= total ? "completed" : "running",
+          campaignId,
+          contactId: contactId ?? null,
+          phone,
+          name: r.name ?? null,
+          status,
+          error: errorMsg,
+          attempts: 1,
+          sentAt: status === "sent" ? new Date() : null,
         },
       });
-    } catch { /* */ }
-    if (sent >= total) clearInterval(interval);
-  }, 2500);
+    } catch {}
+
+    // Update counters
+    try {
+      const c = await db.campaign.findUnique({ where: { id: campaignId } });
+      if (!c) return;
+      const patch: any = {
+        sent: c.sent + 1,
+      };
+      if (status === "sent") {
+        patch.delivered = c.delivered + 1;
+        patch.read = c.read; // read comes later, not tracked here
+      } else {
+        patch.failed = c.failed + 1;
+      }
+      // Mark completed when all recipients processed
+      const sent = c.sent + 1;
+      if (sent >= c.total) {
+        patch.status = "completed";
+      }
+      await db.campaign.update({ where: { id: campaignId }, data: patch });
+    } catch (e: any) {
+      console.log(`[campaign:${campaignId}] counter update error: ${e?.message}`);
+    }
+
+    console.log(`[campaign:${campaignId}] ${status} -> ${phone} (${r.name})${errorMsg ? " :: " + errorMsg : ""}`);
+
+    // Delay before next recipient (skip after the last one)
+    if (recipients.indexOf(r) < recipients.length - 1) {
+      const delay = delayMin + Math.floor(Math.random() * Math.max(0, delayMax - delayMin));
+      await sleep(delay);
+    }
+  }
+
+  // Ensure final status is completed
+  try {
+    await db.campaign.update({ where: { id: campaignId }, data: { status: "completed" } });
+    console.log(`[campaign:${campaignId}] ✅ completed`);
+  } catch {}
 }

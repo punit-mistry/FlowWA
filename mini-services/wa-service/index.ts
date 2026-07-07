@@ -282,39 +282,38 @@ async function stopSession(id: string) {
   sessions.delete(id);
 }
 
-// Helper: validate a number is on WhatsApp, then send with a 45s timeout.
-// Throws a clear error if the number isn't registered or the page hangs.
+// Helper: send a WhatsApp message to a phone number.
+// We send directly to `${phone}@c.us` (whatsapp-web.js resolves it internally)
+// and skip the separate getNumberId() call — that extra round-trip times out
+// frequently once the WhatsApp Web page gets sluggish under load. One retry
+// on timeout makes the send resilient.
 async function doSend(s: SessionState, phone: string, message: string) {
   const client = s.client!;
+  const chatId = `${phone}@c.us`;
   console.log(`[wa-service] sending to ${phone} ...`);
 
-  // Step 1: validate the number is registered on WhatsApp (15s timeout)
-  let registered: any = null;
-  try {
-    registered = await withTimeout(client.getNumberId(phone), 15000, "number lookup");
-  } catch (e: any) {
-    throw new Error(`Could not verify number ${phone}: ${e?.message}. The number may not be on WhatsApp or the connection is unstable.`);
+  let lastErr: any = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const sent: any = await withTimeout(client.sendMessage(chatId, message), 45000, "sendMessage");
+      console.log(`[wa-service] ✅ sent to ${phone} (attempt ${attempt}, msg ${sent?.id?._serialized ?? "?"})`);
+      return {
+        ok: true,
+        to: phone,
+        chatId,
+        registeredName: null,
+        messageId: sent?.id?._serialized ?? null,
+      };
+    } catch (e: any) {
+      lastErr = e;
+      console.log(`[wa-service] send attempt ${attempt} failed for ${phone}: ${e?.message}`);
+      if (attempt < 2) {
+        // Brief pause before retry
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
   }
-  if (!registered) {
-    throw new Error(`Number ${phone} is not registered on WhatsApp. Check the country code.`);
-  }
-  const chatId = registered._serialized ?? `${phone}@c.us`;
-
-  // Step 2: send the message (45s timeout — send can be slow on first message)
-  let sent: any = null;
-  try {
-    sent = await withTimeout(client.sendMessage(chatId, message), 45000, "sendMessage");
-  } catch (e: any) {
-    throw new Error(`Send failed to ${phone}: ${e?.message}. Try again — the WhatsApp Web page may be syncing.`);
-  }
-  console.log(`[wa-service] ✅ sent to ${phone} (msg ${sent?.id?._serialized ?? "?"})`);
-  return {
-    ok: true,
-    to: phone,
-    chatId,
-    registeredName: registered.name ?? null,
-    messageId: sent?.id?._serialized ?? null,
-  };
+  throw new Error(`Send failed to ${phone}: ${lastErr?.message}. The WhatsApp Web page may be syncing — try again in a few seconds, or disconnect & reconnect the session.`);
 }
 
 // Promise.race timeout helper
