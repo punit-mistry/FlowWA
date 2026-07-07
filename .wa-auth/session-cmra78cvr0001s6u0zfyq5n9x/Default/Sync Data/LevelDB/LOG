@@ -1,2 +1,3 @@
-2026/07/07-05:22:28.741 44a5 Creating DB /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Sync Data/LevelDB since it was missing.
-2026/07/07-05:22:28.742 44a5 Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Sync Data/LevelDB/MANIFEST-000001
+2026/07/07-05:52:20.382 58de Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Sync Data/LevelDB/MANIFEST-000001
+2026/07/07-05:52:20.396 58de Recovering log #3
+2026/07/07-05:52:20.397 58de Reusing old log /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Sync Data/LevelDB/000003.log 

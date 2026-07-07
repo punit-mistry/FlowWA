@@ -407,3 +407,25 @@ Work Log:
 
 Stage Summary:
 - FlowWA now opens on a full marketing landing page with animated SVG flow tracking, path animations, moving dots, floating bubbles, scroll-reveal count-ups, marquee, and a tabbed showcase. Click any CTA to enter the dashboard; click the sidebar logo to return to landing.
+
+---
+Task ID: FIX-SEND
+Agent: main
+Task: Fix message sending — phone number missing + sendMessage timeouts
+
+Work Log:
+- Diagnosed: (1) `client.getInfo()` removed in whatsapp-web.js v1.34 → phone number was missing from session. (2) `sendMessage()` was timing out with "Runtime.callFunctionOn timed out" — WhatsApp Web page gets sluggish after repeated calls. (3) No request timeout → UI hung forever.
+- Fixed wa-service `ready` handler: use `client.getContactById(meWid)` + `client.info` fallback to fetch the connected account's phone/pushName/platform. Verified: now correctly shows `+918286075880` / "Punit😏😬😬" / "iphone".
+- Added `protocolTimeout: 60000` to Puppeteer launch config.
+- Rewrote send endpoints with a new `doSend()` helper:
+  1. Step 1: validate the number is on WhatsApp via `client.getNumberId(phone)` (15s timeout). Returns clear error if not registered.
+  2. Step 2: `client.sendMessage(chatId, message)` with 45s timeout.
+  3. Wrapped in `withTimeout()` Promise.race helper so no call hangs forever.
+  4. Clear error messages: "Number X is not registered on WhatsApp" / "Send failed to X: ..." / "number lookup timed out".
+- Fixed `/info/:id` endpoint: `getInfo()` → `client.info`.
+- Added 60s AbortController timeout to Next.js `/api/wa/send-test` route → returns 504 with clear message instead of hanging.
+- Restarted wa-service + session cleanly. Verified end-to-end: session reconnected via saved auth in 10s (no QR needed), sent 3 real messages to 918286075880 — all delivered successfully.
+- Browser-verified the UI Test button: opens dialog with pre-filled number, "Sending…" state, success toast.
+
+Stage Summary:
+- Message sending now works. Phone number correctly fetched (+918286075880, Punit, iPhone). Messages delivered to WhatsApp. Timeouts prevent UI hangs. Number validation catches invalid numbers. The WhatsApp Web page can still get sluggish after many rapid sends — restarting the session (Disconnect → Reconnect) fixes it.

@@ -1,2 +1,3 @@
-2026/07/07-05:22:28.837 44c8 Creating DB /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Session Storage since it was missing.
-2026/07/07-05:22:28.842 44c8 Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Session Storage/MANIFEST-000001
+2026/07/07-05:52:21.444 5905 Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Session Storage/MANIFEST-000001
+2026/07/07-05:52:21.444 5905 Recovering log #3
+2026/07/07-05:52:21.445 5905 Reusing old log /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Session Storage/000003.log 

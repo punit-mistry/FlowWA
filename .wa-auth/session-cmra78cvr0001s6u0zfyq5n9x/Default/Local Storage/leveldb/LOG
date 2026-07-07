@@ -1,2 +1,3 @@
-2026/07/07-05:22:28.842 44dc Creating DB /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb since it was missing.
-2026/07/07-05:22:28.844 44dc Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb/MANIFEST-000001
+2026/07/07-05:52:20.436 5905 Reusing MANIFEST /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb/MANIFEST-000001
+2026/07/07-05:52:20.443 5905 Recovering log #3
+2026/07/07-05:52:20.444 5905 Reusing old log /home/z/my-project/.wa-auth/session-cmra78cvr0001s6u0zfyq5n9x/Default/Local Storage/leveldb/000003.log 

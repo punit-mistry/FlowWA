@@ -109,6 +109,7 @@ async function startSession(id: string, force: boolean = false): Promise<Session
     puppeteer: {
       executablePath: chromePath,
       headless: "new" as any,
+      protocolTimeout: 60000,
       args: [
         "--no-sandbox",
         "--disable-setuid-sandbox",
@@ -165,34 +166,43 @@ async function startSession(id: string, force: boolean = false): Promise<Session
 
   client.on("ready", () => {
     console.log(`[wa-service] [${id}] ready! ✅`);
-    let info: any = null;
-    try {
-      info = client.getInfo();
-    } catch (e) {
-      console.log(`[wa-service] [${id}] getInfo failed: ${(e as any)?.message}`);
-    }
-    let battery = state.info?.battery;
-    try {
-      // battery is async in newer versions
-      client.getBatteryLevel?.().then?.((b: number) => {
-        battery = b;
-        state.info = { ...state.info, battery };
-        syncToDb(id, state);
-      }).catch?.(() => {});
-    } catch {}
     state.status = "connected";
     state.ready = true;
     state.qr = null;
     state.booting = false;
     state.connectedAt = Date.now();
-    state.info = {
-      phoneNumber: info?.wid?.user ? `+${info.wid.user}` : state.info?.phoneNumber,
-      pushName: info?.pushname ?? state.info?.pushName,
-      platform: info?.platform ?? state.info?.platform,
-      battery,
-    };
-    console.log(`[wa-service] [${id}] info:`, JSON.stringify(state.info));
     syncToDb(id, state);
+
+    // Fetch connected account info async (v1.34 API: no getInfo, use these).
+    // Wrapped in try/catch + timeout so a hung page can't block the ready event.
+    (async () => {
+      try {
+        const meWid = (client as any).info?.wid?._serialized ?? (client as any).info?.wid?.user;
+        let phoneNumber: string | undefined;
+        let pushName: string | undefined;
+        let platform: string | undefined;
+        if (meWid) {
+          try {
+            const me = await client.getContactById(meWid);
+            phoneNumber = me?.number ? `+${me.number}` : undefined;
+            pushName = me?.pushname ?? me?.name ?? undefined;
+          } catch (e: any) {
+            console.log(`[wa-service] [${id}] getContactById(self) failed: ${e?.message}`);
+          }
+        }
+        // Fallback: try reading from client.info
+        if (!phoneNumber && (client as any).info?.wid?.user) {
+          phoneNumber = `+${(client as any).info.wid.user}`;
+        }
+        pushName = pushName ?? (client as any).info?.pushname ?? (client as any).info?.name;
+        platform = (client as any).info?.platform ?? (client as any).info?.os ?? "WhatsApp Web";
+        state.info = { phoneNumber, pushName, platform };
+        console.log(`[wa-service] [${id}] info:`, JSON.stringify(state.info));
+        syncToDb(id, state);
+      } catch (e: any) {
+        console.log(`[wa-service] [${id}] info fetch failed: ${e?.message}`);
+      }
+    })();
   });
 
   client.on("change_state", (stateCode: string) => {
@@ -272,6 +282,51 @@ async function stopSession(id: string) {
   sessions.delete(id);
 }
 
+// Helper: validate a number is on WhatsApp, then send with a 45s timeout.
+// Throws a clear error if the number isn't registered or the page hangs.
+async function doSend(s: SessionState, phone: string, message: string) {
+  const client = s.client!;
+  console.log(`[wa-service] sending to ${phone} ...`);
+
+  // Step 1: validate the number is registered on WhatsApp (15s timeout)
+  let registered: any = null;
+  try {
+    registered = await withTimeout(client.getNumberId(phone), 15000, "number lookup");
+  } catch (e: any) {
+    throw new Error(`Could not verify number ${phone}: ${e?.message}. The number may not be on WhatsApp or the connection is unstable.`);
+  }
+  if (!registered) {
+    throw new Error(`Number ${phone} is not registered on WhatsApp. Check the country code.`);
+  }
+  const chatId = registered._serialized ?? `${phone}@c.us`;
+
+  // Step 2: send the message (45s timeout — send can be slow on first message)
+  let sent: any = null;
+  try {
+    sent = await withTimeout(client.sendMessage(chatId, message), 45000, "sendMessage");
+  } catch (e: any) {
+    throw new Error(`Send failed to ${phone}: ${e?.message}. Try again — the WhatsApp Web page may be syncing.`);
+  }
+  console.log(`[wa-service] ✅ sent to ${phone} (msg ${sent?.id?._serialized ?? "?"})`);
+  return {
+    ok: true,
+    to: phone,
+    chatId,
+    registeredName: registered.name ?? null,
+    messageId: sent?.id?._serialized ?? null,
+  };
+}
+
+// Promise.race timeout helper
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms)
+    ),
+  ]);
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || "", `http://localhost:${PORT}`);
   const path = url.pathname;
@@ -328,45 +383,52 @@ const server = createServer(async (req, res) => {
   }
 
   // Send a message
+  // Send a message — validates the number is on WhatsApp, then sends with a
+  // 45s timeout so a hung Puppeteer page can't hold the request forever.
   if (path === "/send" && req.method === "POST") {
     const body = await readBody(req);
     const s = sessions.get(body.sessionId);
     if (!s?.client || !s.ready) {
-      return send(res, 400, { error: "Session not ready", status: s?.status ?? "unknown" });
+      return send(res, 400, { error: "Session not ready. Connect WhatsApp first.", status: s?.status ?? "unknown" });
+    }
+    const phone = String(body.to || "").replace(/[^\d]/g, "");
+    if (phone.length < 8) {
+      return send(res, 400, { error: "Invalid number. Include country code, e.g. 918286075880" });
+    }
+    if (!body.message || !body.message.trim()) {
+      return send(res, 400, { error: "Message is empty" });
     }
     try {
-      // Normalize phone to chat ID
-      let chatId = body.to.replace(/[^\d]/g, "");
-      if (!chatId.includes("@")) chatId = `${chatId}@c.us`;
-      const sent = await s.client.sendMessage(chatId, body.message);
-      return send(res, 200, { ok: true, messageId: sent?.id?._serialized ?? null });
+      const result = await doSend(s, phone, body.message);
+      return send(res, 200, result);
     } catch (e: any) {
       console.log(`[wa-service] send error: ${e?.message}`);
       return send(res, 500, { error: e?.message });
     }
   }
 
-  // Send a test message to a number (quick test)
+  // Send a test message (quick test with default text)
   if (path === "/send-test" && req.method === "POST") {
     const body = await readBody(req);
     const s = sessions.get(body.sessionId);
     if (!s?.client || !s.ready) {
       return send(res, 400, { error: "Session not ready. Scan QR and connect first." });
     }
-    const testMsg = body.message || "✅ FlowWA test message — your WhatsApp connection is working!";
+    const phone = String(body.to || "").replace(/[^\d]/g, "");
+    if (phone.length < 8) {
+      return send(res, 400, { error: "Invalid number. Include country code, e.g. 918286075880" });
+    }
+    const testMsg = body.message?.trim() || "✅ FlowWA test message — your WhatsApp connection is working!";
     try {
-      let chatId = body.to.replace(/[^\d]/g, "");
-      if (!chatId.includes("@")) chatId = `${chatId}@c.us`;
-      console.log(`[wa-service] [${body.sessionId}] sending test to ${chatId}`);
-      const sent = await s.client.sendMessage(chatId, testMsg);
-      return send(res, 200, { ok: true, to: chatId, messageId: sent?.id?._serialized ?? null });
+      const result = await doSend(s, phone, testMsg);
+      return send(res, 200, result);
     } catch (e: any) {
       console.log(`[wa-service] send-test error: ${e?.message}`);
       return send(res, 500, { error: e?.message });
     }
   }
 
-  // Get a session's info (phone number, push name, etc.)
+  // Get a session's info — uses client.info (getInfo removed in v1.34)
   if (path.startsWith("/info/") && req.method === "GET") {
     const id = decodeURIComponent(path.split("/info/")[1]);
     const s = sessions.get(id);
@@ -374,7 +436,7 @@ const server = createServer(async (req, res) => {
       return send(res, 400, { error: "Session not ready" });
     }
     try {
-      const info = s.client.getInfo();
+      const info = (s.client as any).info ?? null;
       return send(res, 200, { info, state: s.info });
     } catch (e: any) {
       return send(res, 500, { error: e?.message });
