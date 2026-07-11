@@ -16,7 +16,7 @@ import {
 } from "recharts";
 import {
   TrendingUp, TrendingDown, Download, Gauge, Eye, Clock, Target,
-  MessageSquare, Send, Star, Hash, Zap, BarChart3, Filter,
+  MessageSquare, Send, Hash, Zap, BarChart3, Filter,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -42,54 +42,7 @@ interface DashboardData {
 // Synthesized datasets
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CAMPAIGN_FUNNEL = [
-  { stage: "Sent", value: 12480, color: "#10b981" },
-  { stage: "Delivered", value: 11905, color: "#14b8a6" },
-  { stage: "Read", value: 9320, color: "#f59e0b" },
-  { stage: "Responded", value: 4180, color: "#fb7185" },
-];
-
-const FLOW_USAGE = [
-  { name: "Support Ticket", runs: 1842 },
-  { name: "Restaurant Booking", runs: 932 },
-  { name: "Feedback", runs: 567 },
-  { name: "Lead Qual", runs: 0 },
-];
-
-const KEYWORDS = [
-  { word: "price", count: 342 },
-  { word: "order", count: 298 },
-  { word: "delivery", count: 245 },
-  { word: "refund", count: 187 },
-  { word: "support", count: 156 },
-  { word: "hours", count: 134 },
-  { word: "booking", count: 98 },
-];
-
-const AGENTS = [
-  { name: "Aarav Sharma", initials: "AS", conv: 248, reply: "1.8m", csat: 4.8, accent: "#10b981" },
-  { name: "Priya Patel", initials: "PP", conv: 192, reply: "2.4m", csat: 4.6, accent: "#14b8a6" },
-  { name: "Rohan Mehta", initials: "RM", conv: 165, reply: "3.1m", csat: 4.4, accent: "#f59e0b" },
-];
-
-const DROP_OFF = [
-  { stage: "Message sent", value: 12480, pct: 100, color: "#10b981" },
-  { stage: "Opened", value: 9320, pct: 74.7, color: "#14b8a6" },
-  { stage: "Replied", value: 4180, pct: 33.5, color: "#f59e0b" },
-  { stage: "Converted", value: 1845, pct: 14.8, color: "#fb7185" },
-];
-
-const RESPONSE_RATE = Array.from({ length: 14 }, (_, i) => ({
-  date: new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(5, 10),
-  rate: Math.round((78 + Math.sin(i / 2) * 6 + (i % 3) * 1.5) * 10) / 10,
-}));
-
-const SPARKS = {
-  delivery: [92, 93, 92.5, 94, 93.8, 94.5, 95.2, 95.4],
-  read: [71, 72, 73.5, 74, 75.2, 76.1, 77.4, 78.2],
-  reply: [3.4, 3.1, 3.0, 2.8, 2.7, 2.6, 2.5, 2.4],
-  conversion: [12.1, 12.5, 13.0, 13.2, 13.6, 14.0, 14.4, 14.7],
-};
+const SPARKS = { delivery: [] as number[], read: [] as number[], reply: [] as number[], conversion: [] as number[] };
 
 const PIE_COLORS: Record<string, string> = {
   open: "#10b981",
@@ -244,9 +197,7 @@ export function AnalyticsView() {
 
   if (!data || !kpis) return <AnalyticsSkeleton />;
 
-  const maxKeyword = Math.max(...KEYWORDS.map((k) => k.count));
   const totalTickets = data.charts.ticketAnalytics.reduce((a, t) => a + t.value, 0) || 1;
-  const funnelBase = CAMPAIGN_FUNNEL[0].value;
 
   return (
     <div className="h-full overflow-y-auto scroll-thin">
@@ -351,177 +302,153 @@ export function AnalyticsView() {
           </Card>
         </div>
 
-        {/* Campaign funnel + Flow usage */}
+        {/* Campaign performance + Flow usage */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card className="p-5">
-            <ChartHeader icon={Zap} title="Campaign funnel" subtitle="Sent → Delivered → Read → Responded" />
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart layout="vertical" data={CAMPAIGN_FUNNEL} margin={{ top: 0, right: 16, left: 0, bottom: 0 }}>
-                <XAxis type="number" hide />
-                <YAxis type="category" dataKey="stage" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} width={84} />
-                <RTooltip cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }} contentStyle={TOOLTIP_STYLE} formatter={(v: number) => v.toLocaleString()} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={28}>
-                  {CAMPAIGN_FUNNEL.map((d, i) => <Cell key={i} fill={d.color} />)}
-                </Bar>
+            <ChartHeader icon={Zap} title="Campaign performance" subtitle="Sent, delivered, read across recent campaigns" />
+            <div className="space-y-3 mt-3">
+              {data.charts.campaignAnalytics.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-8">No campaign data yet</p>
+              ) : (
+                data.charts.campaignAnalytics.map((c, i) => {
+                  const total = c.sent || 1;
+                  return (
+                    <div key={i}>
+                      <div className="flex items-center justify-between text-xs mb-1.5">
+                        <span className="font-medium">{c.name}</span>
+                        <span className="text-muted-foreground tabular-nums">{c.sent} sent</span>
+                      </div>
+                      <div className="h-6 rounded-full bg-muted overflow-hidden flex">
+                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${(c.delivered / total) * 100}%` }} />
+                        <div className="h-full bg-teal-400 transition-all" style={{ width: `${(c.read / total) * 100}%` }} />
+                      </div>
+                      <div className="flex gap-3 text-[10px] text-muted-foreground mt-0.5">
+                        <span>✓ {c.delivered} delivered</span>
+                        <span>👁 {c.read} read</span>
+                        {c.failed > 0 && <span className="text-rose-500">✗ {c.failed} failed</span>}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <ChartHeader icon={BarChart3} title="Message volume" subtitle="Inbound vs outbound — last 14 days" />
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={data.charts.messagesPerDay} margin={{ top: 5, right: 5, left: -20, bottom: 12 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} vertical={false} />
+                <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
+                <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
+                <RTooltip cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }} contentStyle={TOOLTIP_STYLE} />
+                <Bar dataKey="outbound" name="Outbound" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={24} />
+                <Bar dataKey="inbound" name="Inbound" fill="#14b8a6" radius={[4, 4, 0, 0]} maxBarSize={24} />
               </BarChart>
             </ResponsiveContainer>
-            <div className="grid grid-cols-4 gap-2 mt-2 text-center">
-              {CAMPAIGN_FUNNEL.map((d, i) => (
-                <div key={d.stage}>
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wide">{d.stage}</div>
-                  <div className="text-xs font-semibold tabular-nums" style={{ color: d.color }}>
-                    {i === 0 ? "100%" : `${Math.round((d.value / funnelBase) * 100)}%`}
+          </Card>
+        </div>
+
+        {/* Reply time chart + Activity feed */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="p-5">
+            <ChartHeader icon={TrendingUp} title="Reply time trend" subtitle="Average response time per day" />
+            <ResponsiveContainer width="100%" height={240}>
+              <AreaChart data={data.charts.replyTimes} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="replyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.3} />
+                    <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} vertical={false} />
+                <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
+                <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
+                <RTooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => `${v}m`} />
+                <Area type="monotone" dataKey="minutes" stroke="#f59e0b" strokeWidth={2} fill="url(#replyGrad)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </Card>
+
+          <Card className="p-5">
+            <ChartHeader icon={MessageSquare} title="Recent activity" subtitle="Latest events across your workspace" />
+            <div className="space-y-2 max-h-64 overflow-y-auto scroll-thin pr-1">
+              {data.activity.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-8">No activity yet</p>
+              ) : (
+                data.activity.map((a) => (
+                  <div key={a.id} className="flex items-start gap-3 py-2 border-b border-border/40 last:border-0">
+                    <div className="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-primary" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm truncate">{a.message}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {new Date(a.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+        </div>
+
+        {/* Campaign detail + Workspace summary */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="p-5">
+            <ChartHeader icon={Send} title="Campaign delivery" subtitle="Detailed delivery stats per campaign" />
+            {data.charts.campaignAnalytics.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">No campaign data yet</p>
+            ) : (
+              <div className="rounded-lg border border-border overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="h-9 text-xs">Campaign</TableHead>
+                      <TableHead className="h-9 text-xs text-right">Sent</TableHead>
+                      <TableHead className="h-9 text-xs text-right">Delivered</TableHead>
+                      <TableHead className="h-9 text-xs text-right">Read</TableHead>
+                      <TableHead className="h-9 text-xs text-right">Failed</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.charts.campaignAnalytics.map((c, i) => (
+                      <TableRow key={i}>
+                        <TableCell className="py-2 text-sm font-medium">{c.name}</TableCell>
+                        <TableCell className="text-right tabular-nums text-sm">{c.sent}</TableCell>
+                        <TableCell className="text-right tabular-nums text-sm">{c.delivered}</TableCell>
+                        <TableCell className="text-right tabular-nums text-sm">{c.read}</TableCell>
+                        <TableCell className="text-right tabular-nums text-sm text-rose-500">{c.failed}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-5">
+            <ChartHeader icon={Hash} title="Workspace summary" subtitle="Key metrics at a glance" />
+            <div className="mt-3 space-y-4">
+              {[
+                { label: "Total contacts", value: data.counts.contacts },
+                { label: "Total conversations", value: data.counts.chats },
+                { label: "Active campaigns", value: data.counts.campaigns },
+                { label: "Active flows", value: data.counts.flows },
+                { label: "Open tickets", value: data.counts.tickets },
+              ].map((item) => (
+                <div key={item.label}>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="text-muted-foreground">{item.label}</span>
+                    <span className="font-semibold tabular-nums">{item.value}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-primary to-chart-3 transition-all"
+                      style={{ width: `${Math.min((item.value / 100) * 100, 100)}%` }}
+                    />
                   </div>
                 </div>
               ))}
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <ChartHeader icon={BarChart3} title="Flow usage" subtitle="Top flows by total runs" />
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={FLOW_USAGE} margin={{ top: 5, right: 5, left: -20, bottom: 12 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} interval={0} angle={-12} textAnchor="end" height={50} />
-                <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
-                <RTooltip cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }} contentStyle={TOOLTIP_STYLE} />
-                <Bar dataKey="runs" radius={[4, 4, 0, 0]} maxBarSize={48}>
-                  {FLOW_USAGE.map((f, i) => (
-                    <Cell
-                      key={i}
-                      fill={f.runs === 0 ? "hsl(var(--muted-foreground))" : i === 0 ? "#10b981" : i === 1 ? "#14b8a6" : "#f59e0b"}
-                      fillOpacity={f.runs === 0 ? 0.3 : 1}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </Card>
-        </div>
-
-        {/* Drop-off analysis + Response rate over time */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card className="p-5">
-            <ChartHeader icon={Target} title="Drop-off analysis" subtitle="Message sent → Opened → Replied → Converted" />
-            <div className="space-y-3">
-              {DROP_OFF.map((d, i) => (
-                <motion.div
-                  key={d.stage}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05, duration: 0.3, ease: EASE }}
-                >
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium">{d.stage}</span>
-                    <span className="text-muted-foreground tabular-nums">
-                      {d.value.toLocaleString()} · {d.pct}%
-                    </span>
-                  </div>
-                  <div className="h-3 rounded-full bg-muted overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${d.pct}%` }}
-                      transition={{ delay: 0.2 + i * 0.08, duration: 0.55, ease: EASE }}
-                      className="h-full rounded-full"
-                      style={{ background: `linear-gradient(90deg, ${d.color}, ${d.color}cc)` }}
-                    />
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <ChartHeader icon={TrendingUp} title="Response rate over time" subtitle="Percentage of inbound messages replied to" />
-            <div className="flex items-baseline gap-2 mb-3">
-              <span className="text-3xl font-semibold tabular-nums">82.4%</span>
-              <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                <TrendingUp className="w-3 h-3" /> +4.2%
-              </Badge>
-            </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <LineChart data={RESPONSE_RATE} margin={{ top: 5, right: 5, left: -28, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} domain={[60, 100]} />
-                <RTooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => `${v}%`} />
-                <Line type="monotone" dataKey="rate" stroke="#10b981" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Card>
-        </div>
-
-        {/* Agent performance + Top keywords */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card className="p-5">
-            <ChartHeader icon={Send} title="Agent performance" subtitle="Conversations handled, reply time & satisfaction" />
-            <div className="rounded-lg border border-border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="h-9 text-xs">Agent</TableHead>
-                    <TableHead className="h-9 text-xs text-right">Convos</TableHead>
-                    <TableHead className="h-9 text-xs text-right">Reply</TableHead>
-                    <TableHead className="h-9 text-xs text-right">CSAT</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {AGENTS.map((a) => (
-                    <TableRow key={a.name}>
-                      <TableCell className="py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-8 h-8 rounded-full grid place-items-center text-[11px] font-semibold text-white shrink-0"
-                            style={{ background: `linear-gradient(135deg, ${a.accent}, ${a.accent}aa)` }}
-                          >
-                            {a.initials}
-                          </div>
-                          <span className="text-sm font-medium">{a.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-sm">{a.conv}</TableCell>
-                      <TableCell className="text-right tabular-nums text-sm">{a.reply}</TableCell>
-                      <TableCell className="text-right">
-                        <span className="inline-flex items-center gap-1 text-sm tabular-nums font-medium">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                          {a.csat}
-                        </span>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <ChartHeader icon={Hash} title="Top keywords" subtitle="Most frequent terms in incoming messages" />
-            <div className="space-y-2.5 max-h-72 overflow-y-auto scroll-thin pr-1">
-              {KEYWORDS.map((k, i) => {
-                const intensity = 0.45 + (k.count / maxKeyword) * 0.55;
-                return (
-                  <motion.div
-                    key={k.word}
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.04, duration: 0.3, ease: EASE }}
-                  >
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-medium">#{k.word}</span>
-                      <span className="text-muted-foreground tabular-nums">{k.count}</span>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(k.count / maxKeyword) * 100}%` }}
-                        transition={{ delay: 0.15 + i * 0.05, duration: 0.5, ease: EASE }}
-                        className="h-full rounded-full"
-                        style={{ background: `linear-gradient(90deg, rgba(16,185,129,${intensity}), rgba(20,184,166,${intensity}))` }}
-                      />
-                    </div>
-                  </motion.div>
-                );
-              })}
             </div>
           </Card>
         </div>

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
 const WA_SERVICE = "http://127.0.0.1:3002";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   // Sync DB session records with the wa-service live state
-  const dbSessions = await db.session.findMany({ orderBy: { createdAt: "desc" } });
+  const dbSessions = await db.session.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" } });
   let live: any[] = [];
   try {
     const r = await fetch(`${WA_SERVICE}/sessions`, { cache: "no-store" });
@@ -46,23 +49,16 @@ export async function GET() {
 
 // Create a new session and start a REAL whatsapp-web.js client in the wa-service
 export async function POST(req: NextRequest) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
   const body = await req.json().catch(() => ({}));
   const label = body.label ?? "WhatsApp Session";
 
-  // Ensure a workspace + owner user exist (auto-provision if DB is fresh)
-  let ws = await db.workspace.findFirst({ include: { members: true } });
-  if (!ws) {
-    const user = await db.user.create({
-      data: { email: "admin@flowwa.local", name: "Admin", passwordHash: "", role: "owner" },
-    });
-    const newWs = await db.workspace.create({
-      data: { name: "My Workspace", slug: "my-workspace" },
-    });
-    await db.workspaceMember.create({
-      data: { workspaceId: newWs.id, userId: user.id, role: "owner" },
-    });
-    ws = (await db.workspace.findFirst({ where: { id: newWs.id }, include: { members: true } }))!;
-  }
+  // Get the workspace for this user
+  const ws = await db.workspace.findUnique({ where: { id: wsId }, include: { members: true } });
+  if (!ws) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+
   const ownerId = ws.members?.find((m) => m.role === "owner")?.userId ?? ws.members?.[0]?.userId ?? "";
 
   // Create the DB record first (disconnected until wa-service confirms QR)

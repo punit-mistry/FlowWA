@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeCampaign } from "@/lib/serialize";
+import { getAuthWorkspaceId, getAuthUserId } from "@/lib/auth";
 
 const WA_SERVICE = "http://127.0.0.1:3002";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const campaigns = await db.campaign.findMany({
+    where: { workspaceId: wsId },
     orderBy: { createdAt: "desc" },
   });
   return NextResponse.json(campaigns.map(serializeCampaign));
@@ -13,7 +17,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const ws = await db.workspace.findFirst();
+  const wsId = await getAuthWorkspaceId(req);
+  const userId = await getAuthUserId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   // Use the sessionId from the request, or fall back to the first connected session
   let session;
@@ -28,7 +34,7 @@ export async function POST(req: NextRequest) {
   const recipients = body.recipients ?? [];
   const campaign = await db.campaign.create({
     data: {
-      workspaceId: ws?.id ?? "",
+      workspaceId: wsId,
       sessionId: session.id,
       name: body.name ?? "Untitled Campaign",
       message: body.message ?? "",

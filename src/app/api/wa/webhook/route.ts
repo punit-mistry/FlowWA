@@ -57,6 +57,26 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // If chat has a paused flow, resume it instead of checking triggers
+    if (chat.flowState) {
+      try {
+        const state = JSON.parse(chat.flowState);
+        if (state?.flowId) {
+          const flow = await db.flow.findUnique({ where: { id: state.flowId } });
+          if (flow) {
+            console.log(`[webhook] resuming flow "${flow.name}" for message: "${msgBody}"`);
+            await executeFlow(flow, { chatId: chat.id, contact, message: msgBody, sessionId, fromJid: from, phoneNum: phone }, state);
+            console.log(`[webhook] flow "${flow.name}" resume complete`);
+          } else {
+            await db.chat.update({ where: { id: chat.id }, data: { flowState: "" } });
+          }
+        }
+      } catch {
+        await db.chat.update({ where: { id: chat.id }, data: { flowState: "" } });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     // Check and execute published flows in the same workspace
     const session = await db.session.findUnique({ where: { id: sessionId } });
     const wsId = session?.workspaceId;

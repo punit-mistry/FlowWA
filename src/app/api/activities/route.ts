@@ -1,9 +1,13 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const wsId = await getAuthWorkspaceId(req);
+    if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     const activities = await db.activityLog.findMany({
+      where: { workspaceId: wsId },
       orderBy: { createdAt: "desc" },
       take: 30,
     });

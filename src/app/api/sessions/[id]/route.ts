@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
 const WA_SERVICE = "http://127.0.0.1:3002";
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const { id } = await params;
 
   // Pull live state from wa-service
@@ -15,7 +18,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     /* service down */
   }
 
-  const dbSession = await db.session.findUnique({ where: { id } });
+  const dbSession = await db.session.findFirst({ where: { id, workspaceId: wsId } });
   if (!dbSession && !live) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   // If live status says connected, persist to DB
@@ -59,20 +62,24 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   });
 }
 
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const { id } = await params;
   // Stop the real client
   try {
     await fetch(`${WA_SERVICE}/session/${id}`, { method: "DELETE", cache: "no-store" });
   } catch {}
   await db.session.update({
-    where: { id },
+    where: { id, workspaceId: wsId },
     data: { status: "disconnected", qrData: null, connectedAt: null, phoneNumber: null, pushName: null },
   });
   return NextResponse.json({ ok: true });
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
 

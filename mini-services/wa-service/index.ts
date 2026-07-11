@@ -333,12 +333,110 @@ async function doSend(s: SessionState, phone: string, message: string) {
       lastErr = e;
       console.log(`[wa-service] send attempt ${attempt} failed for ${phone}: ${e?.message}`);
       if (attempt < 2) {
-        // Brief pause before retry
         await new Promise((r) => setTimeout(r, 2000));
       }
     }
   }
   throw new Error(`Send failed to ${phone}: ${lastErr?.message}. The WhatsApp Web page may be syncing — try again in a few seconds, or disconnect & reconnect the session.`);
+}
+
+async function doSendLocation(s: SessionState, phone: string, lat: number, lng: number, name?: string) {
+  const client = s.client!;
+  const chatId = phone.includes("@") ? phone : `${phone}@c.us`;
+  console.log(`[wa-service] sending location to ${phone} (${lat}, ${lng}) ...`);
+
+  let lastErr: any = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const sent: any = await withTimeout((client as any).sendLocation(chatId, lat, lng, name), 45000, "sendLocation");
+      console.log(`[wa-service] ✅ location sent to ${phone} (attempt ${attempt})`);
+      return {
+        ok: true,
+        to: phone,
+        chatId,
+        registeredName: null,
+        messageId: sent?.id?._serialized ?? null,
+      };
+    } catch (e: any) {
+      lastErr = e;
+      console.log(`[wa-service] sendLocation attempt ${attempt} failed for ${phone}: ${e?.message}`);
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw new Error(`Send location failed to ${phone}: ${lastErr?.message}`);
+}
+
+async function doSendContact(s: SessionState, phone: string, name: string, contactPhone: string) {
+  const client = s.client!;
+  const chatId = phone.includes("@") ? phone : `${phone}@c.us`;
+  console.log(`[wa-service] sending contact card to ${phone} ...`);
+
+  const vcard = [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    `FN:${name}`,
+    `TEL;TYPE=CELL:${contactPhone}`,
+    "END:VCARD",
+  ].join("\n");
+
+  const { MessageMedia }: any = require("whatsapp-web.js");
+  const media = new MessageMedia("text/x-vcard", Buffer.from(vcard).toString("base64"), "contact.vcf");
+
+  let lastErr: any = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const sent: any = await withTimeout(client.sendMessage(chatId, media as any, { caption: name }), 45000, "sendContact");
+      console.log(`[wa-service] ✅ contact sent to ${phone} (attempt ${attempt})`);
+      return {
+        ok: true,
+        to: phone,
+        chatId,
+        registeredName: null,
+        messageId: sent?.id?._serialized ?? null,
+      };
+    } catch (e: any) {
+      lastErr = e;
+      console.log(`[wa-service] sendContact attempt ${attempt} failed for ${phone}: ${e?.message}`);
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw new Error(`Send contact failed to ${phone}: ${lastErr?.message}`);
+}
+
+async function doSendMedia(s: SessionState, phone: string, url: string, mediaType: string, caption: string) {
+  const client = s.client!;
+  const chatId = phone.includes("@") ? phone : `${phone}@c.us`;
+  console.log(`[wa-service] sending ${mediaType} to ${phone} from ${url} ...`);
+
+  const { MessageMedia }: any = require("whatsapp-web.js");
+  const media = await withTimeout(MessageMedia.fromUrl(url), 60000, "downloadMedia");
+
+  let lastErr: any = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const options: any = { caption };
+      const sent: any = await withTimeout(client.sendMessage(chatId, media as any, options), 60000, "sendMedia");
+      console.log(`[wa-service] ✅ ${mediaType} sent to ${phone} (attempt ${attempt})`);
+      return {
+        ok: true,
+        to: phone,
+        chatId,
+        registeredName: null,
+        messageId: sent?.id?._serialized ?? null,
+      };
+    } catch (e: any) {
+      lastErr = e;
+      console.log(`[wa-service] sendMedia attempt ${attempt} failed for ${phone}: ${e?.message}`);
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw new Error(`Send ${mediaType} failed to ${phone}: ${lastErr?.message}`);
 }
 
 // Promise.race timeout helper
@@ -406,7 +504,7 @@ const server = createServer(async (req, res) => {
     return send(res, 200, list);
   }
 
-  // Send a message
+  // Send a message or location pin
   // Send a message — validates the number is on WhatsApp, then sends with a
   // 45s timeout so a hung Puppeteer page can't hold the request forever.
   if (path === "/send" && req.method === "POST") {
@@ -420,6 +518,42 @@ const server = createServer(async (req, res) => {
     if (phone.length < 8) {
       return send(res, 400, { error: "Invalid number. Include country code, e.g. 918286075880" });
     }
+    // Location pin mode
+    if (body.lat !== undefined && body.lng !== undefined) {
+      const lat = parseFloat(body.lat);
+      const lng = parseFloat(body.lng);
+      if (isNaN(lat) || isNaN(lng)) {
+        return send(res, 400, { error: "Invalid latitude or longitude" });
+      }
+      try {
+        const result = await doSendLocation(s, phone, lat, lng, body.name);
+        return send(res, 200, result);
+      } catch (e: any) {
+        console.log(`[wa-service] sendLocation error: ${e?.message}`);
+        return send(res, 500, { error: e?.message });
+      }
+    }
+    // Contact card mode
+    if (body.contactName || body.contactPhone) {
+      try {
+        const result = await doSendContact(s, phone, body.contactName || "Contact", body.contactPhone || "");
+        return send(res, 200, result);
+      } catch (e: any) {
+        console.log(`[wa-service] sendContact error: ${e?.message}`);
+        return send(res, 500, { error: e?.message });
+      }
+    }
+    // Media mode (image / video / audio / document)
+    if (body.mediaUrl) {
+      try {
+        const result = await doSendMedia(s, phone, body.mediaUrl, body.mediaType || "image", body.caption || "");
+        return send(res, 200, result);
+      } catch (e: any) {
+        console.log(`[wa-service] sendMedia error: ${e?.message}`);
+        return send(res, 500, { error: e?.message });
+      }
+    }
+    // Text message mode
     if (!body.message || !body.message.trim()) {
       return send(res, 400, { error: "Message is empty" });
     }

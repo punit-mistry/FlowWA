@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeCampaign } from "@/lib/serialize";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function getWsId(req: NextRequest) {
+  const wsId = await getAuthWorkspaceId(req);
+  if (!wsId) throw new Error("Unauthorized");
+  return wsId;
+}
+
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const wsId = await getWsId(req);
     const { id } = await params;
-    const c = await db.campaign.findUnique({ where: { id } });
+    const c = await db.campaign.findFirst({ where: { id, workspaceId: wsId } });
     if (!c) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const dbLogs = await db.campaignLog.findMany({
@@ -22,10 +30,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const wsId = await getWsId(req);
     const { id } = await params;
     const body = await req.json();
     const c = await db.campaign.update({
-      where: { id },
+      where: { id, workspaceId: wsId },
       data: { status: body.status ?? undefined },
     });
     return NextResponse.json(serializeCampaign(c));

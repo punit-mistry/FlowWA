@@ -1,21 +1,27 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const wsId = await getAuthWorkspaceId(req);
+    if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
     const [sessions, contacts, campaigns, flows, tickets, chats, activities] = await Promise.all([
-      db.session.findMany(),
-      db.contact.count(),
-      db.campaign.findMany(),
-      db.flow.count({ where: { status: "published" } }),
-      db.ticket.count({ where: { status: { in: ["open", "pending"] } } }),
-      db.chat.count({ where: { archived: false } }),
-      db.activityLog.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
+      db.session.findMany({ where: { workspaceId: wsId } }),
+      db.contact.count({ where: { workspaceId: wsId } }),
+      db.campaign.findMany({ where: { workspaceId: wsId } }),
+      db.flow.count({ where: { status: "published", workspaceId: wsId } }),
+      db.ticket.count({ where: { status: { in: ["open", "pending"] }, workspaceId: wsId } }),
+      db.chat.count({ where: { archived: false, workspaceId: wsId } }),
+      db.activityLog.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 10 }),
     ]);
 
     const connected = sessions.filter((s) => s.status === "connected").length;
     const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const msgsToday = await db.message.count({ where: { createdAt: { gte: todayStart } } });
+    const msgsToday = await db.message.count({
+      where: { createdAt: { gte: todayStart }, chat: { workspaceId: wsId } },
+    });
 
     const completedCampaigns = campaigns.filter((c) => c.status === "completed");
     const totalSent = completedCampaigns.reduce((a, c) => a + c.sent, 0);
@@ -23,15 +29,15 @@ export async function GET() {
     const successRate = totalSent > 0 ? Math.round((totalSent / (totalSent + totalFailed)) * 1000) / 10 : 100;
 
     const failedMessages = campaigns.reduce((a, c) => a + c.failed, 0);
-    const todayLeads = await db.contact.count({ where: { createdAt: { gte: todayStart } } });
+    const todayLeads = await db.contact.count({ where: { createdAt: { gte: todayStart }, workspaceId: wsId } });
 
     // Messages per day (last 14 days)
     const days: { date: string; inbound: number; outbound: number }[] = [];
     for (let i = 13; i >= 0; i--) {
       const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
       const next = new Date(d); next.setDate(d.getDate() + 1);
-      const inb = await db.message.count({ where: { createdAt: { gte: d, lt: next }, direction: "inbound" } });
-      const out = await db.message.count({ where: { createdAt: { gte: d, lt: next }, direction: "outbound" } });
+      const inb = await db.message.count({ where: { createdAt: { gte: d, lt: next }, direction: "inbound", chat: { workspaceId: wsId } } });
+      const out = await db.message.count({ where: { createdAt: { gte: d, lt: next }, direction: "outbound", chat: { workspaceId: wsId } } });
       days.push({ date: d.toISOString().slice(0, 10), inbound: inb, outbound: out });
     }
 
@@ -42,7 +48,7 @@ export async function GET() {
     }));
 
     // Ticket status distribution
-    const allTickets = await db.ticket.findMany();
+    const allTickets = await db.ticket.findMany({ where: { workspaceId: wsId } });
     const ticketAnalytics = ["open", "pending", "resolved", "closed", "escalated"].map((s) => ({
       name: s, value: allTickets.filter((t) => t.status === s).length,
     }));

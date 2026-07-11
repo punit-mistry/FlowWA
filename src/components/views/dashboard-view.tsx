@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { useApp } from "@/lib/store";
+import { useApp, type User } from "@/lib/store";
 import { toast } from "sonner";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -70,7 +70,7 @@ function timeAgo(iso: string) {
 
 export function DashboardView() {
   const [data, setData] = React.useState<DashboardData | null>(null);
-  const { setView } = useApp();
+  const { setView, user } = useApp();
 
   React.useEffect(() => {
     fetch("/api/dashboard")
@@ -78,6 +78,15 @@ export function DashboardView() {
       .then(setData)
       .catch(() => toast.error("Failed to load dashboard"));
   }, []);
+
+  const greeting = (() => {
+    const h = new Date().getHours();
+    if (h < 12) return "Good morning";
+    if (h < 17) return "Good afternoon";
+    return "Good evening";
+  })();
+
+  const name = user?.name?.split(" ")[0] ?? "there";
 
   if (!data) return <DashboardSkeleton />;
 
@@ -87,7 +96,7 @@ export function DashboardView() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-balance">Good evening, Aarav 👋</h1>
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-balance">{greeting}, {name} 👋</h1>
             <p className="text-sm text-muted-foreground mt-1">Here's what's happening across your workspace today.</p>
           </div>
           <div className="flex items-center gap-2">
@@ -224,8 +233,11 @@ export function DashboardView() {
             <h3 className="font-semibold">Avg. reply time</h3>
             <p className="text-xs text-muted-foreground mt-0.5 mb-2">Minutes — last 14 days</p>
             <div className="flex items-baseline gap-2 mb-3">
-              <span className="text-3xl font-semibold tabular-nums">2.4m</span>
-              <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><TrendingDown className="w-3 h-3" /> 18%</Badge>
+              <span className="text-3xl font-semibold tabular-nums">
+                {data.charts.replyTimes.length > 0
+                  ? (data.charts.replyTimes.reduce((a, b) => a + b.minutes, 0) / data.charts.replyTimes.length).toFixed(1)
+                  : "—"}m
+              </span>
             </div>
             <ResponsiveContainer width="100%" height={160}>
               <LineChart data={data.charts.replyTimes} margin={{ top: 5, right: 5, left: -28, bottom: 0 }}>

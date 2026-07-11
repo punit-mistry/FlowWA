@@ -115,6 +115,7 @@ model Chat {
   unread       Int      @default(0)
   lastMessage  String?
   lastMessageAt DateTime?
+  flowState    String   @default("")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

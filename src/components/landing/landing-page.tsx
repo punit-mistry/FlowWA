@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { motion, useInView, useScroll, useTransform, AnimatePresence } from "framer-motion";
-import { useApp } from "@/lib/store";
+
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +56,7 @@ function useCountUp(target: number, duration = 1800) {
 /*  NAV                                                                        */
 /* ========================================================================== */
 function Nav() {
-  const { setMode } = useApp();
+  const router = useRouter();
   const [scrolled, setScrolled] = React.useState(false);
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -66,7 +67,7 @@ function Nav() {
     <header className={cn("fixed top-0 inset-x-0 z-50 transition-all duration-300", scrolled ? "py-2" : "py-4")}>
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <nav className={cn("flex items-center justify-between rounded-2xl px-4 sm:px-5 py-2.5 transition-all duration-300", scrolled ? "glass border border-border shadow-lg shadow-black/5" : "border border-transparent")}>
-          <button onClick={() => setMode("app")} className="flex items-center gap-2.5 group">
+          <button onClick={() => router.push("/")} className="flex items-center gap-2.5 group">
             <FlowWAIcon className="w-8 h-8 transition-transform group-hover:scale-105" />
             <span className="font-semibold text-[17px] tracking-tight">FlowWA</span>
           </button>
@@ -77,10 +78,10 @@ function Nav() {
             <a href="#faq" className="hover:text-foreground transition-colors">FAQ</a>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" className="hidden sm:flex" onClick={() => setMode("app")}>
+            <Button variant="ghost" size="sm" className="hidden sm:flex" onClick={() => router.push("/login")}>
               Sign in
             </Button>
-            <Button size="sm" className="gap-1.5" onClick={() => setMode("app")}>
+            <Button size="sm" className="gap-1.5" onClick={() => router.push("/signup")}>
               Launch app <ArrowRight className="w-3.5 h-3.5" />
             </Button>
           </div>
@@ -94,7 +95,7 @@ function Nav() {
 /*  HERO — animated SVG flow tracking diagram                                  */
 /* ========================================================================== */
 function Hero() {
-  const { setMode } = useApp();
+  const router = useRouter();
   const { scrollY } = useScroll();
   const yOrbs = useTransform(scrollY, [0, 600], [0, 120]);
 
@@ -133,10 +134,10 @@ function Hero() {
             </Reveal>
             <Reveal delay={0.18}>
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                <Button size="lg" className="gap-2 text-base h-12 px-6" onClick={() => setMode("app")}>
+                <Button size="lg" className="gap-2 text-base h-12 px-6" onClick={() => router.push("/dashboard")}>
                   Start free <ArrowRight className="w-4 h-4" />
                 </Button>
-                <Button size="lg" variant="outline" className="gap-2 text-base h-12 px-6" onClick={() => setMode("app")}>
+                <Button size="lg" variant="outline" className="gap-2 text-base h-12 px-6" onClick={() => router.push("/dashboard")}>
                   <Play className="w-4 h-4" /> Live demo
                 </Button>
               </div>
@@ -477,21 +478,26 @@ function FlowShowcase() {
               </linearGradient>
             </defs>
             {/* Edges */}
-            <path d="M 130 80 C 200 80, 220 160, 290 160" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" />
-            <path d="M 290 160 C 360 160, 380 240, 450 240" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-5s" }} />
-            <path d="M 450 240 C 520 240, 540 160, 610 160" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-10s" }} />
-            <path d="M 450 240 C 520 240, 540 320, 610 320" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-14s" }} />
-            {/* Moving dot */}
+            <path d="M 60 55 C 120 55, 160 126, 208 126" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" />
+            <path d="M 208 126 C 260 126, 300 197, 352 197" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-4s" }} />
+            <path d="M 352 197 C 400 197, 440 126, 496 126" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-8s" }} />
+            <path d="M 496 126 C 550 126, 590 197, 640 197" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-11s" }} />
+            <path d="M 352 197 C 400 197, 440 281, 496 281" fill="none" stroke="url(#sGrad)" strokeWidth="2" className="flow-dash" style={{ animationDelay: "-14s" }} />
+            {/* Moving dots */}
             <circle r="4" fill="var(--primary)">
-              <animateMotion dur="4s" repeatCount="indefinite" path="M 130 80 C 200 80, 220 160, 290 160 C 360 160, 380 240, 450 240 C 520 240, 540 160, 610 160" />
+              <animateMotion dur="4s" repeatCount="indefinite" path="M 60 55 C 120 55, 160 126, 208 126 C 260 126, 300 197, 352 197 C 400 197, 440 126, 496 126 C 550 126, 590 197, 640 197" />
+            </circle>
+            <circle r="4" fill="var(--primary)">
+              <animateMotion dur="4s" repeatCount="indefinite" begin="2s" path="M 60 55 C 120 55, 160 126, 208 126 C 260 126, 300 197, 352 197 C 400 197, 440 281, 496 281" />
             </circle>
           </svg>
           {/* Nodes */}
-          <ShowcaseNode x="4%" y="11%" label="Start" sub="Trigger: keyword" color="emerald" />
-          <ShowcaseNode x="29%" y="33%" label="Message" sub="Welcome 👋" color="teal" />
-          <ShowcaseNode x="51%" y="52%" label="Choice" sub="1·2·3 menu" color="amber" />
-          <ShowcaseNode x="73%" y="33%" label="Save Var" sub="name" color="violet" />
-          <ShowcaseNode x="73%" y="71%" label="Ticket" sub="TKT-000112" color="rose" />
+          <ShowcaseNode x="7.5%" y="13%" label="Trigger" sub="support" color="emerald" />
+          <ShowcaseNode x="26%" y="30%" label="Ask Name" sub="Your name?" color="teal" />
+          <ShowcaseNode x="44%" y="47%" label="Ask Email" sub="Your email?" color="amber" />
+          <ShowcaseNode x="62%" y="30%" label="Ask Problem" sub="Describe issue" color="violet" />
+          <ShowcaseNode x="80%" y="47%" label="Thank You" sub="Ticket #TKT-112" color="rose" />
+          <ShowcaseNode x="62%" y="67%" label="Summary" sub="name, email, issue" color="indigo" />
         </div>
       </div>
     </motion.div>
@@ -505,6 +511,7 @@ function ShowcaseNode({ x, y, label, sub, color }: { x: string; y: string; label
     amber: "border-amber-500/40 bg-amber-500/5 text-amber-500",
     violet: "border-violet-500/40 bg-violet-500/5 text-violet-500",
     rose: "border-rose-500/40 bg-rose-500/5 text-rose-500",
+    indigo: "border-indigo-500/40 bg-indigo-500/5 text-indigo-500",
   };
   return (
     <div className={cn("absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card px-3 py-2 shadow-md min-w-[110px]", colors[color])} style={{ left: x, top: y }}>
@@ -618,6 +625,7 @@ function Testimonials() {
 /*  PRICING                                                                    */
 /* ========================================================================== */
 function Pricing() {
+  const router = useRouter();
   const tiers = [
     { name: "Starter", price: "₹0", period: "forever", desc: "For trying things out", features: ["1 WhatsApp number", "500 broadcasts/mo", "2 flows", "1,000 contacts", "Community support"], cta: "Start free", highlight: false },
     { name: "Pro", price: "₹2,999", period: "/month", desc: "For growing teams", features: ["5 WhatsApp numbers", "25,000 broadcasts/mo", "Unlimited flows", "25,000 contacts", "Visual Flow Studio", "Priority support", "Analytics dashboard"], cta: "Start 14-day trial", highlight: true },
@@ -655,7 +663,7 @@ function Pricing() {
                     </li>
                   ))}
                 </ul>
-                <Button className="mt-6 w-full" variant={t.highlight ? "default" : "outline"} onClick={() => useApp.getState().setMode("app")}>
+                <Button className="mt-6 w-full" variant={t.highlight ? "default" : "outline"} onClick={() => router.push("/dashboard")}>
                   {t.cta}
                 </Button>
               </div>
@@ -671,7 +679,7 @@ function Pricing() {
 /*  FINAL CTA                                                                  */
 /* ========================================================================== */
 function FinalCTA() {
-  const { setMode } = useApp();
+  const router = useRouter();
   return (
     <section className="py-24">
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
@@ -686,10 +694,10 @@ function FinalCTA() {
                 Connect your number in 60 seconds. No credit card, no setup fee, no nonsense.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-                <Button size="lg" className="gap-2 h-12 px-7 text-base" onClick={() => setMode("app")}>
+                <Button size="lg" className="gap-2 h-12 px-7 text-base" onClick={() => router.push("/dashboard")}>
                   Launch FlowWA <ArrowRight className="w-4 h-4" />
                 </Button>
-                <Button size="lg" variant="outline" className="h-12 px-7 text-base" onClick={() => setMode("app")}>
+                <Button size="lg" variant="outline" className="h-12 px-7 text-base" onClick={() => router.push("/dashboard")}>
                   Book a demo
                 </Button>
               </div>

@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeTicket, json } from "@/lib/serialize";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const wsId = await getAuthWorkspaceId(req);
+    if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     const { id } = await params;
     const body = await req.json();
-    const ticket = await db.ticket.findUnique({ where: { id } });
+    const ticket = await db.ticket.findFirst({ where: { id, workspaceId: wsId } });
     if (!ticket) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const history = json<any[]>(ticket.history, []);

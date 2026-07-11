@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { serializeContact, json } from "@/lib/serialize";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   try {
+    const wsId = await getAuthWorkspaceId(req);
+    if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q") ?? "";
     const tag = searchParams.get("tag");
 
-    const where: any = {};
+    const where: any = { workspaceId: wsId };
     if (q) {
       where.OR = [
         { name: { contains: q } },
@@ -34,6 +38,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const wsId = await getAuthWorkspaceId(req);
+    if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
     const body = await req.json();
     if (Array.isArray(body.contacts)) {
       const created: string[] = [];
@@ -45,7 +52,7 @@ export async function POST(req: NextRequest) {
             email: c.email ?? null,
             company: c.company ?? null,
             tags: JSON.stringify(c.tags ?? []),
-            workspaceId: body.workspaceId ?? (await db.workspace.findFirst())?.id ?? "",
+            workspaceId: wsId,
           },
         });
         created.push(contact.id);
@@ -60,7 +67,7 @@ export async function POST(req: NextRequest) {
         company: body.company ?? null,
         tags: JSON.stringify(body.tags ?? []),
         notes: body.notes ?? null,
-        workspaceId: body.workspaceId ?? (await db.workspace.findFirst())?.id ?? "",
+        workspaceId: wsId,
       },
     });
     return NextResponse.json(serializeContact(contact));

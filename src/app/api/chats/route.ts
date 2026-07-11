@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getAuthWorkspaceId } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   try {
+    const wsId = await getAuthWorkspaceId(req);
+    if (!wsId) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
     const { searchParams } = new URL(req.url);
     const filter = searchParams.get("filter") ?? "all";
     const q = searchParams.get("q") ?? "";
 
-    const where: any = { archived: false };
+    const where: any = { archived: false, workspaceId: wsId };
     if (filter === "unread") where.unread = { gt: 0 };
     if (filter === "pinned") where.pinned = true;
     if (filter === "open") where.status = "open";

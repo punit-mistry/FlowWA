@@ -180,6 +180,21 @@ interface Member {
   color: string;
 }
 
+interface UsageData {
+  plan: { id: string; label: string; price: string };
+  usage: {
+    messages: { used: number; limit: number; remaining: number; percentage: number; inbound: number; outbound: number; failed: number };
+    sessions: { used: number; limit: number; remaining: number; percentage: number };
+    seats: { used: number; limit: number; remaining: number; percentage: number };
+    campaignsThisMonth: number;
+    flowRuns: number;
+    contacts: number;
+    flows: number;
+    tickets: number;
+    chats: number;
+  };
+}
+
 function WorkspaceTab() {
   const [name, setName] = React.useState("FlowWA HQ");
   const [slug, setSlug] = React.useState("flowwa-hq");
@@ -188,9 +203,17 @@ function WorkspaceTab() {
     { id: "u2", name: "Priya Patel", email: "priya@flowwa.io", role: "Admin", initials: "PP", color: "#14b8a6" },
     { id: "u3", name: "Rohan Mehta", email: "rohan@flowwa.io", role: "Agent", initials: "RM", color: "#f59e0b" },
   ]);
+  const [usage, setUsage] = React.useState<UsageData | null>(null);
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteRole, setInviteRole] = React.useState("Agent");
+
+  React.useEffect(() => {
+    fetch("/api/usage")
+      .then((r) => r.json())
+      .then(setUsage)
+      .catch(() => {});
+  }, []);
 
   const removeMember = (id: string) => {
     setMembers((m) => m.filter((x) => x.id !== id));
@@ -222,7 +245,7 @@ function WorkspaceTab() {
             <p className="text-xs text-muted-foreground mt-0.5">Update your workspace identity.</p>
           </div>
           <Badge variant="secondary" className="bg-primary/10 text-primary gap-1.5 w-fit">
-            <ShieldCheck className="w-3 h-3" /> Pro plan
+            <ShieldCheck className="w-3 h-3" /> {usage ? usage.plan.label : "Pro"} plan
           </Badge>
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
@@ -314,7 +337,9 @@ function WorkspaceTab() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-semibold">Plan & billing</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">You're on the Pro plan · ₹2,499/mo</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              You're on the {usage ? usage.plan.label : "Pro"} plan · {usage ? usage.plan.price : "₹2,499/mo"}
+            </p>
           </div>
           <Button variant="outline" size="sm" onClick={() => toast.info("Opening billing portal…")}>
             Manage plan
@@ -323,15 +348,15 @@ function WorkspaceTab() {
         <div className="grid grid-cols-3 gap-3 mt-4">
           <div className="rounded-lg border border-border p-3">
             <div className="text-xs text-muted-foreground">Sessions</div>
-            <div className="text-sm font-semibold mt-1">3 / 10</div>
+            <div className="text-sm font-semibold mt-1">{usage ? `${usage.usage.sessions.used} / ${usage.usage.sessions.limit}` : "…"}</div>
           </div>
           <div className="rounded-lg border border-border p-3">
             <div className="text-xs text-muted-foreground">Messages / mo</div>
-            <div className="text-sm font-semibold mt-1">12,480 / 50,000</div>
+            <div className="text-sm font-semibold mt-1">{usage ? `${usage.usage.messages.used.toLocaleString()} / ${usage.usage.messages.limit.toLocaleString()}` : "…"}</div>
           </div>
           <div className="rounded-lg border border-border p-3">
             <div className="text-xs text-muted-foreground">Seats</div>
-            <div className="text-sm font-semibold mt-1">{members.length} / 10</div>
+            <div className="text-sm font-semibold mt-1">{usage ? `${usage.usage.seats.used} / ${usage.usage.seats.limit}` : `${members.length} / 10`}</div>
           </div>
         </div>
       </Card>

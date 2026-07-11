@@ -287,39 +287,103 @@ const TEMPLATES: FlowTemplate[] = [
   {
     key: "support-ticket",
     name: "Support Ticket",
-    description: "Capture an issue, classify priority and route to the right team automatically.",
+    description: "Ask for name, email and issue, then auto-create a ticket with a thank-you summary.",
     icon: LifeBuoy,
     accent: "action",
     build: () => {
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
-        { type: "message", label: "Greeting", config: { text: "Hi! Sorry you're having trouble. Could you describe the issue?" } },
-        { type: "input", label: "Issue", config: { variable: "issue", inputType: "text" } },
-        { type: "choice", label: "Priority", config: { options: ["Low", "Normal", "High", "Urgent"] } },
-        { type: "raiseTicket", label: "Create Ticket", config: { subject: "Support request", category: "support", priority: "normal" } },
-        { type: "notifyAdmin", label: "Notify Team", config: { channel: "email", message: "New support ticket created" } },
+        { type: "input", label: "Ask Name", config: { text: "What's your name?", variable: "user_name", inputType: "text" } },
+        { type: "input", label: "Ask Email", config: { text: "What's your email?", variable: "user_email", inputType: "text" } },
+        { type: "input", label: "Ask Problem", config: { text: "Please describe your issue", variable: "issue", inputType: "text" } },
+        { type: "raiseTicket", label: "Create Ticket", config: { subject: "Support: {{issue}}", category: "support", priority: "normal" } },
+        { type: "message", label: "Thank You", config: { text: "Thank you {{user_name}}! Your ticket has been created.\n\n📋 *Summary*\nName: {{user_name}}\nEmail: {{user_email}}\nIssue: {{issue}}\nTicket: {{ticket_id}}\n\nWe'll get back to you soon!" } },
         { type: "end", label: "End" },
       ]);
-      return { nodes, edges: chainEdges(nodes), trigger: { type: "first_message" } };
+      return { nodes, edges: chainEdges(nodes), trigger: { type: "keyword", match: "support,help,ticket", matchMode: "contains" } };
     },
   },
   {
     key: "restaurant-booking",
     name: "Restaurant Booking",
-    description: "Take table reservations with date, party size and instant confirmation.",
+    description: "Welcome with options, reservation flow and confirmation with guest count, date, time and name.",
     icon: Utensils,
     accent: "message",
     build: () => {
-      const nodes = verticalNodes([
-        { type: "start", label: "Trigger" },
-        { type: "message", label: "Welcome", config: { text: "Welcome to Bella Cucina! 🍝 How can I help?" } },
-        { type: "choice", label: "Intent", config: { options: ["Book a table", "See menu", "Opening hours"] } },
-        { type: "input", label: "Date", config: { variable: "date", inputType: "text" } },
-        { type: "input", label: "Guests", config: { variable: "guests", inputType: "number" } },
-        { type: "message", label: "Confirm", config: { text: "Booked! ✅ We'll see you on {{date}} for {{guests}} guests." } },
-        { type: "end", label: "End" },
-      ]);
-      return { nodes, edges: chainEdges(nodes), trigger: { type: "keyword", matchMode: "contains", value: "book" } };
+      const n = (type: string, label: string, x: number, y: number, config?: any) =>
+        makeNode(type, label, { x, y }, config);
+
+      const nodes = [
+        n("start", "Trigger", 320, 0),
+        n("message", "Welcome", 320, 120, { text: "👋 Welcome to Bella Restaurant!\n\nHow can I help you today?" }),
+        n("choice", "Options", 320, 260, { text: "Choose an option:", options: ["🍽 Book a Table", "📋 View Menu", "📍 Location", "📞 Contact Us"], variable: "option" }),
+
+        // Route conditions (check number first, then text as fallback)
+        n("condition", "Opt = 1?", 80, 440, { variable: "option", operator: "contains", value: "1" }),
+        n("condition", "Opt = Book?", 80, 560, { variable: "option", operator: "contains", value: "Book" }),
+        n("condition", "Opt = 2?", 320, 440, { variable: "option", operator: "contains", value: "2" }),
+        n("condition", "Opt = Menu?", 320, 560, { variable: "option", operator: "contains", value: "Menu" }),
+        n("condition", "Opt = 3?", 560, 440, { variable: "option", operator: "contains", value: "3" }),
+        n("condition", "Opt = Loc?", 560, 560, { variable: "option", operator: "contains", value: "Loc" }),
+
+        // Booking branch
+        n("input", "Guests", 80, 740, { text: "How many guests?", variable: "guests", inputType: "number" }),
+        n("input", "Date", 80, 900, { text: "Select your booking date", variable: "date", inputType: "text" }),
+        n("input", "Time", 80, 1060, { text: "Choose your preferred time", variable: "time", inputType: "text" }),
+        n("input", "Name", 80, 1220, { text: "What's your name?", variable: "name", inputType: "text" }),
+        n("choice", "Confirm", 80, 1380, { text: "Confirm your reservation?\n\nGuests: {{guests}}\nDate: {{date}}\nTime: {{time}}\nName: {{name}}", options: ["✅ Confirm", "✏ Edit"], variable: "confirm" }),
+        n("condition", "Confirmed?", 80, 1540, { variable: "confirm", operator: "contains", value: "Confirm" }),
+        n("message", "Success", 80, 1700, { text: "🎉 Your table has been booked successfully!" }),
+        n("end", "End Book", 80, 1860),
+
+        // Other branches
+        n("message", "Menu", 320, 740, { text: "🍕 Pizza\n🍝 Pasta\n🥗 Salads\n🍰 Desserts" }),
+        n("location", "Location", 560, 740, { lat: "19.0760", lng: "72.8777", name: "Bella Restaurant, Mumbai" }),
+        n("message", "Contact", 800, 440, { text: "📞 +91 9876543210\n📧 hello@bella.com" }),
+        n("end", "End Menu", 320, 900),
+        n("end", "End Loc", 560, 900),
+        n("end", "End Contact", 800, 600),
+      ];
+
+      const e = (src: number, tgt: number, overrides?: any) => ({
+        id: `e-${nodes[src].id}-${nodes[tgt].id}`,
+        source: nodes[src].id,
+        target: nodes[tgt].id,
+        type: "smoothstep" as const,
+        animated: true,
+        ...overrides,
+      });
+
+      const edges = [
+        e(0, 1), e(1, 2),
+        // Options → first condition chain
+        e(2, 3),
+        // Book branch: check "1" then "Book" text
+        e(3, 9, { sourceHandle: "true" }),
+        e(3, 4, { sourceHandle: "false" }),
+        e(4, 9, { sourceHandle: "true" }),
+        e(4, 5, { sourceHandle: "false" }),
+        // Menu branch: check "2" then "Menu" text
+        e(5, 17, { sourceHandle: "true" }),
+        e(5, 6, { sourceHandle: "false" }),
+        e(6, 17, { sourceHandle: "true" }),
+        e(6, 7, { sourceHandle: "false" }),
+        // Location branch: check "3" then "Loc" text
+        e(7, 18, { sourceHandle: "true" }),
+        e(7, 8, { sourceHandle: "false" }),
+        e(8, 18, { sourceHandle: "true" }),
+        e(8, 19, { sourceHandle: "false" }),
+        // Booking flow
+        e(9, 10), e(10, 11), e(11, 12), e(12, 13),
+        e(13, 14),
+        e(14, 15, { sourceHandle: "true" }),
+        e(14, 9, { sourceHandle: "false" }),
+        e(15, 16),
+        // End branches
+        e(17, 20), e(18, 21), e(19, 22),
+      ];
+
+      return { nodes, edges, trigger: { type: "keyword", matchMode: "contains", value: "book" } };
     },
   },
   {
@@ -332,9 +396,9 @@ const TEMPLATES: FlowTemplate[] = [
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
         { type: "message", label: "Greet", config: { text: "Hello! Book your appointment in seconds." } },
-        { type: "choice", label: "Department", config: { options: ["General", "Cardiology", "Dermatology", "Pediatrics"] } },
-        { type: "input", label: "Preferred Date", config: { variable: "date", inputType: "text" } },
-        { type: "input", label: "Patient Name", config: { variable: "name", inputType: "text" } },
+        { type: "choice", label: "Department", config: { text: "Which department?", options: ["General", "Cardiology", "Dermatology", "Pediatrics"], variable: "department" } },
+        { type: "input", label: "Preferred Date", config: { text: "What date works for you?", variable: "date", inputType: "text" } },
+        { type: "input", label: "Patient Name", config: { text: "What's your full name?", variable: "name", inputType: "text" } },
         { type: "saveVar", label: "Store Booking", config: { name: "booking", value: "{{name}} on {{date}}" } },
         { type: "message", label: "Confirmation", config: { text: "Thanks {{name}}, your appointment is confirmed for {{date}}." } },
         { type: "end", label: "End" },
@@ -352,9 +416,9 @@ const TEMPLATES: FlowTemplate[] = [
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
         { type: "message", label: "Hook", config: { text: "Hi! Want a personalised demo of FlowWA?" } },
-        { type: "input", label: "Name", config: { variable: "name", inputType: "text" } },
-        { type: "input", label: "Email", config: { variable: "email", inputType: "email" } },
-        { type: "input", label: "Company", config: { variable: "company", inputType: "text" } },
+        { type: "input", label: "Name", config: { text: "What's your name?", variable: "name", inputType: "text" } },
+        { type: "input", label: "Email", config: { text: "What's your email?", variable: "email", inputType: "email" } },
+        { type: "input", label: "Company", config: { text: "What company do you work for?", variable: "company", inputType: "text" } },
         { type: "saveVar", label: "Save Lead", config: { name: "lead", value: "{{name}} <{{email}}>" } },
         { type: "notifyAdmin", label: "Alert Sales", config: { channel: "slack", message: "New lead from {{company}}" } },
         { type: "end", label: "End" },
@@ -372,10 +436,9 @@ const TEMPLATES: FlowTemplate[] = [
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
         { type: "message", label: "Ask Rating", config: { text: "How did we do? Reply with a number 1–5 ⭐" } },
-        { type: "input", label: "Rating", config: { variable: "rating", inputType: "number" } },
-        { type: "input", label: "Comment", config: { variable: "comment", inputType: "text" } },
-        { type: "condition", label: "Score ≥ 4?", config: { variable: "rating", operator: "gte", value: "4" } },
-        { type: "message", label: "Thanks", config: { text: "Thank you so much for the kind words! 💚" } },
+        { type: "input", label: "Rating", config: { text: "On a scale of 1–5, how satisfied are you?", variable: "rating", inputType: "number" } },
+        { type: "input", label: "Comment", config: { text: "Care to share a few words?", variable: "comment", inputType: "text" } },
+        { type: "message", label: "Thanks", config: { text: "Thanks for your feedback! 💚 You rated us {{rating}}/5." } },
         { type: "end", label: "End" },
       ]);
       return { nodes, edges: chainEdges(nodes), trigger: { type: "every_message" } };
@@ -391,7 +454,7 @@ const TEMPLATES: FlowTemplate[] = [
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
         { type: "message", label: "Greet", config: { text: "Hi! I'm the FlowWA assistant. What can I help with?" } },
-        { type: "choice", label: "Topic", config: { options: ["Pricing", "Features", "Support", "Talk to human"] } },
+        { type: "choice", label: "Topic", config: { text: "Pick a topic:", options: ["Pricing", "Features", "Support", "Talk to human"], variable: "topic" } },
         { type: "message", label: "Answer", config: { text: "Sure! Here's the info you asked for…" } },
         { type: "end", label: "End" },
       ]);
@@ -408,8 +471,7 @@ const TEMPLATES: FlowTemplate[] = [
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
         { type: "message", label: "Ask Order ID", config: { text: "Please share your order ID (e.g. ORD-12345)." } },
-        { type: "input", label: "Order ID", config: { variable: "orderId", inputType: "text" } },
-        { type: "http", label: "Track Order", config: { method: "GET", url: "https://api.shop.example/orders/{{orderId}}", headers: "", body: "" } },
+        { type: "input", label: "Order ID", config: { text: "What's your order ID?", variable: "orderId", inputType: "text" } },
         { type: "message", label: "Status", config: { text: "Your order {{orderId}} is on the way! 🚚" } },
         { type: "end", label: "End" },
       ]);
@@ -426,8 +488,8 @@ const TEMPLATES: FlowTemplate[] = [
       const nodes = verticalNodes([
         { type: "start", label: "Trigger" },
         { type: "saveVar", label: "Invoice", config: { name: "amount", value: "$49.00" } },
-        { type: "message", label: "Reminder", config: { text: "Hi {{name}} 👋 a friendly reminder that your invoice of {{amount}} is due in 2 days. Pay: https://pay.flowwa.app/x" } },
-        { type: "delay", label: "Wait", config: { value: 1, unit: "days" } },
+        { type: "message", label: "Reminder", config: { text: "Hi {{contact_name}} 👋 a friendly reminder that your invoice of {{amount}} is due in 2 days. Pay: https://pay.flowwa.app/x" } },
+        { type: "delay", label: "Wait", config: { value: 10, unit: "seconds" } },
         { type: "message", label: "Follow-up", config: { text: "Just checking in — did you get a chance to pay {{amount}}?" } },
         { type: "end", label: "End" },
       ]);
@@ -678,9 +740,11 @@ function PropertiesPanelContent({
   return (
     <NodePropertiesPanel
       node={node}
+      trigger={trigger}
       onLabel={onLabel}
       onConfig={onConfig}
       onDelete={onDeleteNode}
+      onTrigger={onTrigger}
     />
   );
 }
@@ -787,14 +851,18 @@ function FlowSettingsPanel({
 
 function NodePropertiesPanel({
   node,
+  trigger,
   onLabel,
   onConfig,
   onDelete,
+  onTrigger,
 }: {
   node: Node;
+  trigger?: TriggerConfig;
   onLabel: (id: string, label: string) => void;
   onConfig: (id: string, key: string, value: unknown) => void;
   onDelete: (id: string) => void;
+  onTrigger?: (t: TriggerConfig) => void;
 }) {
   const data = node.data as CustomNodeData;
   const config = (data.config ?? {}) as Record<string, any>;
@@ -1206,11 +1274,65 @@ function NodePropertiesPanel({
             </>
           )}
 
-          {(data.type === "start" || data.type === "end") && (
+          {data.type === "end" && (
             <div className="rounded-lg bg-muted/40 border border-border p-3 text-[11px] text-muted-foreground leading-relaxed">
-              {data.type === "start"
-                ? "The Start node is the entry point of every flow. Only one Start node is required per flow."
-                : "The End node terminates the flow. Connect any terminal branch here."}
+              The End node terminates the flow. Connect any terminal branch here.
+            </div>
+          )}
+
+          {data.type === "start" && trigger && onTrigger && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Zap className="w-3.5 h-3.5 text-emerald-500" />
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Trigger</span>
+              </div>
+              <Field label="Trigger Type">
+                <Select value={trigger.type} onValueChange={(v) => onTrigger({ ...trigger, type: v as TriggerConfig["type"] })}>
+                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="keyword">Keyword match</SelectItem>
+                    <SelectItem value="first_message">First message</SelectItem>
+                    <SelectItem value="every_message">Every message</SelectItem>
+                    <SelectItem value="webhook">Webhook</SelectItem>
+                    <SelectItem value="schedule">Schedule (cron)</SelectItem>
+                    <SelectItem value="api">API call</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              {trigger.type === "keyword" && (
+                <>
+                  <Field label="Match Mode">
+                    <Select value={trigger.matchMode ?? "contains"} onValueChange={(v) => onTrigger({ ...trigger, matchMode: v as NonNullable<TriggerConfig["matchMode"]> })}>
+                      <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="contains">Contains</SelectItem>
+                        <SelectItem value="exact">Exact match</SelectItem>
+                        <SelectItem value="starts_with">Starts with</SelectItem>
+                        <SelectItem value="ends_with">Ends with</SelectItem>
+                        <SelectItem value="regex">Regex</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Keyword" hint="comma-separate for multiple">
+                    <Input value={trigger.value ?? ""} onChange={(e) => onTrigger({ ...trigger, value: e.target.value })} placeholder="e.g. hi, hello, help" className="h-8 text-sm" />
+                  </Field>
+                </>
+              )}
+              {trigger.type === "schedule" && (
+                <Field label="Cron expression" hint="standard 5-field">
+                  <Input value={trigger.value ?? ""} onChange={(e) => onTrigger({ ...trigger, value: e.target.value })} placeholder="0 9 * * *" className="h-8 text-sm font-mono" />
+                </Field>
+              )}
+              {trigger.type === "webhook" && (
+                <Field label="Webhook URL">
+                  <Input value={trigger.value ?? ""} onChange={(e) => onTrigger({ ...trigger, value: e.target.value })} placeholder="https://…" className="h-8 text-sm font-mono" />
+                </Field>
+              )}
+              {(trigger.type === "first_message" || trigger.type === "every_message" || trigger.type === "api") && (
+                <div className="text-[11px] text-muted-foreground italic">
+                  This trigger fires automatically — no extra config required.
+                </div>
+              )}
             </div>
           )}
 

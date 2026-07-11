@@ -153,7 +153,23 @@ async function main() {
         workspaceId: ws.id, name: f.name, description: f.description, status: f.status,
         runs: f.runs, templateKey: f.templateKey,
         trigger: JSON.stringify({ type: i === 0 ? "keyword" : "first_message", match: i === 0 ? "support,help,ticket" : "", matchMode: "contains" }),
-        nodes: "[]", edges: "[]",
+        nodes: i === 0 ? JSON.stringify([
+          { id: "start-1", type: "custom", position: { x: 320, y: 40 }, data: { type: "start", label: "Trigger", config: {} } },
+          { id: "input-2", type: "custom", position: { x: 320, y: 180 }, data: { type: "input", label: "Ask Name", config: { text: "What's your name?", variable: "user_name", inputType: "text" } } },
+          { id: "input-3", type: "custom", position: { x: 320, y: 320 }, data: { type: "input", label: "Ask Email", config: { text: "What's your email?", variable: "user_email", inputType: "text" } } },
+          { id: "input-4", type: "custom", position: { x: 320, y: 460 }, data: { type: "input", label: "Ask Problem", config: { text: "Please describe your issue", variable: "issue", inputType: "text" } } },
+          { id: "raiseTicket-5", type: "custom", position: { x: 320, y: 600 }, data: { type: "raiseTicket", label: "Create Ticket", config: { subject: "Support: {{issue}}", category: "support", priority: "normal" } } },
+          { id: "message-6", type: "custom", position: { x: 320, y: 740 }, data: { type: "message", label: "Thank You", config: { text: "Thank you {{user_name}}! Your ticket has been created.\n\n📋 *Summary*\nName: {{user_name}}\nEmail: {{user_email}}\nIssue: {{issue}}\nTicket: {{ticket_id}}\n\nWe'll get back to you soon!" } } },
+          { id: "end-7", type: "custom", position: { x: 320, y: 880 }, data: { type: "end", label: "End", config: {} } },
+        ]) : "[]",
+        edges: i === 0 ? JSON.stringify([
+          { id: "e-start-1-input-2", source: "start-1", target: "input-2", type: "smoothstep", animated: true },
+          { id: "e-input-2-input-3", source: "input-2", target: "input-3", type: "smoothstep", animated: true },
+          { id: "e-input-3-input-4", source: "input-3", target: "input-4", type: "smoothstep", animated: true },
+          { id: "e-input-4-raiseTicket-5", source: "input-4", target: "raiseTicket-5", type: "smoothstep", animated: true },
+          { id: "e-raiseTicket-5-message-6", source: "raiseTicket-5", target: "message-6", type: "smoothstep", animated: true },
+          { id: "e-message-6-end-7", source: "message-6", target: "end-7", type: "smoothstep", animated: true },
+        ]) : "[]",
       },
     });
   }

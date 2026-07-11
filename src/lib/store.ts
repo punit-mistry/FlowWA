@@ -3,6 +3,14 @@
 import { create } from "zustand";
 import type { View } from "@/lib/types";
 
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  avatar?: string | null;
+}
+
 interface AppState {
   mode: "landing" | "app";
   setMode: (m: "landing" | "app") => void;
@@ -12,10 +20,12 @@ interface AppState {
   toggleSidebar: () => void;
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
-  flowId: string | null; // active flow being edited
+  flowId: string | null;
   setFlowId: (id: string | null) => void;
-  campaignId: string | null; // active campaign being monitored
+  campaignId: string | null;
   setCampaignId: (id: string | null) => void;
+  user: User | null;
+  setUser: (user: User | null) => void;
 }
 
 export const useApp = create<AppState>((set) => ({
@@ -31,4 +41,6 @@ export const useApp = create<AppState>((set) => ({
   setFlowId: (id) => set({ flowId: id }),
   campaignId: null,
   setCampaignId: (id) => set({ campaignId: id }),
+  user: null,
+  setUser: (user) => set({ user }),
 }));

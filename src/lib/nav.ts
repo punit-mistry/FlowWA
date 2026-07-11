@@ -24,7 +24,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, group: "overview", shortcut: "g d" },
-  { id: "inbox", label: "Chat Inbox", icon: Inbox, group: "communication", shortcut: "g i", badge: "5" },
+  // { id: "inbox", label: "Chat Inbox", icon: Inbox, group: "communication", shortcut: "g i", badge: "5" },
   { id: "messaging", label: "Bulk Messaging", icon: Send, group: "communication", shortcut: "g m" },
   { id: "campaigns", label: "Campaigns", icon: Megaphone, group: "communication", shortcut: "g c" },
   { id: "flow-studio", label: "Flow Studio", icon: Workflow, group: "automation", shortcut: "g f" },
