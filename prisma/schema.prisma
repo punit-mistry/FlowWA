@@ -25,6 +25,7 @@ model User {
   tickets       Ticket[]  @relation("AssignedTickets")
   activities    ActivityLog[]
   memberships   WorkspaceMember[]
+  aiTemplates   AITemplate[]
 }
 
 model Workspace {
@@ -43,6 +44,7 @@ model Workspace {
   flows       Flow[]
   tickets     Ticket[]
   activities  ActivityLog[]
+  aiTemplates AITemplate[]
 }
 
 model WorkspaceMember {
@@ -235,6 +237,21 @@ model ActivityLog {
   createdAt    DateTime @default(now())
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user         User?     @relation(fields: [userId], references: [id])
+}
+
+model AITemplate {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String?
+  name        String
+  message     String   // template body
+  variables   String   @default("[]") // JSON array of variable names
+  industry    String?  // salon, restaurant, ecommerce, etc.
+  purpose     String?  // promotion, reminder, update, support, etc.
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User?     @relation(fields: [userId], references: [id])
 }
 
 model Notification {

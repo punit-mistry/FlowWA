@@ -21,8 +21,7 @@ import { toast } from "sonner";
 /*  Types matching the flow graph stored in the DB                     */
 /* ------------------------------------------------------------------ */
 interface FlowNodeData {
-  kind: string; // start | message | question | choice | action | condition | delay | end
-  title: string;
+  type: string; // start | message | input | choice | raiseTicket | condition | delay | end
   label: string;
   actionType?: string; // create_ticket | assign_agent | etc.
   config: Record<string, any>;
@@ -37,6 +36,8 @@ interface FlowEdge {
   id: string;
   source: string;
   target: string;
+  sourceHandle?: string;
+  label?: string;
   animated?: boolean;
 }
 interface FlowTrigger {
@@ -107,7 +108,7 @@ export function FlowSimulator({
   }, [edges]);
 
   const startNode = React.useMemo(
-    () => nodes.find((n) => n.data.kind === "start") ?? nodes[0],
+    () => nodes.find((n) => n.data.type === "start") ?? nodes[0],
     [nodes],
   );
 
@@ -145,48 +146,51 @@ export function FlowSimulator({
     const node = nodeMap.get(nodeId);
     if (!node) { setFinished(true); return; }
     setActiveNodeId(nodeId);
-    const kind = node.data.kind;
+    const type = node.data.type;
     const config = node.data.config ?? {};
     const v = varsRef.current;
 
-    if (kind === "start") {
+    if (type === "start") {
       const next = edgesFrom.get(nodeId)?.[0]?.target;
       if (next) executeFromRef.current(next);
       else setFinished(true);
       return;
     }
 
-    if (kind === "message") {
+    if (type === "message") {
       const text = interpolate(String(config.text ?? ""), v);
-      await pushBotMessage(text, nodeId, kind);
+      await pushBotMessage(text, nodeId, type);
       const next = edgesFrom.get(nodeId)?.[0]?.target;
       if (next) executeFromRef.current(next);
       else setFinished(true);
       return;
     }
 
-    if (kind === "question") {
+    if (type === "input" || type === "question") {
       const text = interpolate(String(config.text ?? ""), v);
-      await pushBotMessage(text, nodeId, kind);
+      await pushBotMessage(text, nodeId, type);
       setWaiting(true);
       return;
     }
 
-    if (kind === "choice") {
-      const text = interpolate(String(config.text ?? node.data.title ?? ""), v);
+    if (type === "choice") {
+      const text = interpolate(String(config.text ?? node.data.label ?? ""), v);
       const options: any[] = config.options ?? [];
-      const optsText = options.map((o) => `${o.value}. ${o.label}`).join("\n");
-      await pushBotMessage(optsText ? `${text}\n\n${optsText}` : text, nodeId, kind);
+      const optsText = options.map((o: any, i: number) => {
+        if (typeof o === "string") return `${i + 1}. ${o}`;
+        return `${o.value ?? i + 1}. ${o.label ?? o}`;
+      }).join("\n");
+      await pushBotMessage(optsText ? `${text}\n\n${optsText}` : text, nodeId, type);
       setWaiting(true);
       return;
     }
 
-    if (kind === "action" && node.data.actionType === "create_ticket") {
+    if (type === "raiseTicket") {
       const ticketId = `TKT-${String(Math.floor(Math.random() * 900000) + 100000)}`;
       const newVars = { ...v, ticket_id: ticketId };
       varsRef.current = newVars;
       setVars(newVars);
-      await pushBotMessage(`🎫 Creating ticket…`, nodeId, kind);
+      await pushBotMessage(`🎫 Creating ticket…`, nodeId, type);
       await new Promise((r) => setTimeout(r, 800));
       const next = edgesFrom.get(nodeId)?.[0]?.target;
       if (next) executeFromRef.current(next);
@@ -194,16 +198,8 @@ export function FlowSimulator({
       return;
     }
 
-    if (kind === "action") {
-      await pushBotMessage(`⚙️ ${node.data.title}…`, nodeId, kind);
-      const next = edgesFrom.get(nodeId)?.[0]?.target;
-      if (next) executeFromRef.current(next);
-      else setFinished(true);
-      return;
-    }
-
-    if (kind === "delay") {
-      const ms = Number(config.duration ?? 1000);
+    if (type === "delay") {
+      const ms = Number(config.value ?? config.duration ?? 1000) * (config.unit === "minutes" ? 60000 : config.unit === "hours" ? 3600000 : 1000);
       setTyping(true);
       await new Promise((r) => setTimeout(r, Math.min(ms, 2000)));
       setTyping(false);
@@ -213,17 +209,56 @@ export function FlowSimulator({
       return;
     }
 
-    if (kind === "condition") {
-      const varName = config.variable ?? "";
-      const val = v[varName] ?? "";
-      const target = val === (config.value ?? "") ? config.matchNext : config.elseNext;
-      const next = target ?? edgesFrom.get(nodeId)?.[0]?.target;
+    if (type === "condition") {
+      const varValue = v[config.variable ?? ""] ?? "";
+      const targetValue = String(config.value ?? "");
+      const operator = config.operator ?? "equals";
+      let match = false;
+      switch (operator) {
+        case "equals": match = varValue === targetValue; break;
+        case "not_equals": match = varValue !== targetValue; break;
+        case "contains": match = varValue.includes(targetValue); break;
+        case "gt": match = Number(varValue) > Number(targetValue); break;
+        case "gte": match = Number(varValue) >= Number(targetValue); break;
+        case "lt": match = Number(varValue) < Number(targetValue); break;
+        case "lte": match = Number(varValue) <= Number(targetValue); break;
+      }
+      const outEdges = edgesFrom.get(nodeId) ?? [];
+      const trueEdge = outEdges.find((e) => e.sourceHandle === "true" || (!e.sourceHandle && e.label !== "else"));
+      const falseEdge = outEdges.find((e) => e.sourceHandle === "false" || e.label === "else");
+      const next = match ? (trueEdge?.target ?? falseEdge?.target) : (falseEdge?.target ?? trueEdge?.target);
       if (next) executeFromRef.current(next);
       else setFinished(true);
       return;
     }
 
-    if (kind === "end") {
+    if (type === "saveVar" || type === "updateVar") {
+      const rawValue = String(config.value ?? "");
+      const name = config.name ?? "";
+      v[name] = interpolate(rawValue, v);
+      const next = edgesFrom.get(nodeId)?.[0]?.target;
+      if (next) executeFromRef.current(next);
+      else setFinished(true);
+      return;
+    }
+
+    if (type === "notifyAdmin") {
+      await pushBotMessage(`🔔 ${interpolate(String(config.message ?? ""), v)}`, nodeId, type);
+      const next = edgesFrom.get(nodeId)?.[0]?.target;
+      if (next) executeFromRef.current(next);
+      else setFinished(true);
+      return;
+    }
+
+    if (type === "location") {
+      await pushBotMessage(`📍 Location: ${config.name ?? ""} (${config.lat}, ${config.lng})`, nodeId, type);
+      const next = edgesFrom.get(nodeId)?.[0]?.target;
+      if (next) executeFromRef.current(next);
+      else setFinished(true);
+      return;
+    }
+
+    if (type === "end") {
       setFinished(true);
       return;
     }
@@ -285,12 +320,12 @@ export function FlowSimulator({
     // Find the current node (the one we're waiting on)
     const node = activeNodeId ? nodeMap.get(activeNodeId) : null;
     if (!node) return;
-    const kind = node.data.kind;
+    const type = node.data.type;
     const config = node.data.config ?? {};
 
-    if (kind === "question") {
+    if (type === "input" || type === "question") {
       // Save the reply to a variable
-      const varName = config.saveAs ?? "input";
+      const varName = config.variable ?? "input";
       const newVars = { ...varsRef.current, [varName]: userText };
       varsRef.current = newVars;
       setVars(newVars);
@@ -301,11 +336,16 @@ export function FlowSimulator({
       return;
     }
 
-    if (kind === "choice") {
+    if (type === "choice") {
       // Find matching option
       const options: any[] = config.options ?? [];
-      const match = options.find((o) => o.value === userText || o.label.toLowerCase() === userText.toLowerCase());
-      const next = match?.next ?? edgesFrom.get(activeNodeId!)?.[0]?.target;
+      const userLower = userText.toLowerCase();
+      const match = options.find((o: any) => {
+        const optLabel = typeof o === "string" ? o : o.label ?? o.value ?? o;
+        const optNum = options.indexOf(o) + 1;
+        return userText === String(optNum) || optLabel.toLowerCase() === userLower;
+      });
+      const next = edgesFrom.get(activeNodeId!)?.[0]?.target;
       await new Promise((r) => setTimeout(r, 400));
       if (next) executeFromRef.current(next);
       else setFinished(true);
@@ -364,7 +404,7 @@ export function FlowSimulator({
           </div>
           {activeNode && !finished && (
             <div className="mt-1.5 text-[10px] text-white/70 flex items-center gap-1">
-              <Zap className="w-2.5 h-2.5" /> Node: <span className="font-mono font-semibold text-white/90">{activeNode.data.title}</span>
+              <Zap className="w-2.5 h-2.5" /> Node: <span className="font-mono font-semibold text-white/90">{activeNode.data.label}</span>
             </div>
           )}
         </SheetHeader>
@@ -392,9 +432,9 @@ export function FlowSimulator({
                   ? "bg-[#005c4b] text-white rounded-br-sm"
                   : "bg-white dark:bg-[#1f2c33] text-foreground rounded-bl-sm",
               )}>
-                {m.role === "bot" && m.kind === "action" && (
+                {m.role === "bot" && m.kind && (
                   <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground mb-1">
-                    {m.kind === "action" && <TicketIcon className="w-3 h-3 text-amber-500" />}
+                    <TicketIcon className="w-3 h-3 text-amber-500" />
                     {m.kind}
                   </div>
                 )}

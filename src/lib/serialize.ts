@@ -107,4 +107,17 @@ export function serializeActivity(a: any) {
   };
 }
 
+export function serializeAITemplate(t: any) {
+  return {
+    id: t.id,
+    name: t.name,
+    message: t.message,
+    variables: json<string[]>(t.variables, []),
+    industry: t.industry,
+    purpose: t.purpose,
+    createdAt: t.createdAt.toISOString(),
+    updatedAt: t.updatedAt.toISOString(),
+  };
+}
+
 export { db };
