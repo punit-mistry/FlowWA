@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { View } from "@/lib/types";
+import type { View, WhatsAppSession } from "@/lib/types";
 
 export interface User {
   id: string;
@@ -26,6 +26,8 @@ interface AppState {
   setCampaignId: (id: string | null) => void;
   user: User | null;
   setUser: (user: User | null) => void;
+  sessions: WhatsAppSession[];
+  setSessions: (sessions: WhatsAppSession[]) => void;
 }
 
 export const useApp = create<AppState>((set) => ({
@@ -43,4 +45,6 @@ export const useApp = create<AppState>((set) => ({
   setCampaignId: (id) => set({ campaignId: id }),
   user: null,
   setUser: (user) => set({ user }),
+  sessions: [],
+  setSessions: (sessions) => set({ sessions }),
 }));

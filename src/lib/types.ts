@@ -10,7 +10,8 @@ export type View =
   | "flow-studio"
   | "tickets"
   | "analytics"
-  | "settings";
+  | "settings"
+  | "ai-template-builder";
 
 export type SessionStatus =
   | "disconnected"

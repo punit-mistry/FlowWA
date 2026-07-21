@@ -12,6 +12,7 @@ import { FlowStudioView } from "@/components/views/flow-studio-view";
 import { TicketsView } from "@/components/views/tickets-view";
 import { AnalyticsView } from "@/components/views/analytics-view";
 import { SettingsView } from "@/components/views/settings-view";
+import { AITemplateBuilderView } from "@/components/views/ai-template-builder-view";
 
 const VIEW_COMPONENTS: Record<string, React.ComponentType> = {
   dashboard: DashboardView,
@@ -24,6 +25,7 @@ const VIEW_COMPONENTS: Record<string, React.ComponentType> = {
   tickets: TicketsView,
   analytics: AnalyticsView,
   settings: SettingsView,
+  "ai-template-builder": AITemplateBuilderView,
 };
 
 const VALID_SLUGS = new Set(NAV_ITEMS.map((i) => i.id));

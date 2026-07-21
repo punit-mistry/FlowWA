@@ -9,6 +9,7 @@ import {
   BarChart3,
   Settings,
   Megaphone,
+  Wand2,
   type LucideIcon,
 } from "lucide-react";
 import type { View } from "@/lib/types";
@@ -29,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "campaigns", label: "Campaigns", icon: Megaphone, group: "communication", shortcut: "g c" },
   { id: "flow-studio", label: "Flow Studio", icon: Workflow, group: "automation", shortcut: "g f" },
   { id: "tickets", label: "Tickets", icon: Ticket, group: "automation", shortcut: "g t", badge: "7" },
+  { id: "ai-template-builder", label: "AI Template Builder", icon: Wand2, group: "automation", shortcut: "g i" },
   { id: "sessions", label: "WhatsApp Sessions", icon: Smartphone, group: "system", shortcut: "g s" },
   { id: "contacts", label: "Contacts", icon: Users, group: "communication", shortcut: "g n" },
   { id: "analytics", label: "Analytics", icon: BarChart3, group: "system", shortcut: "g a" },

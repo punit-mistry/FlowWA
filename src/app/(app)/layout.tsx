@@ -148,6 +148,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     localStorage.setItem("sidebar-collapsed", String(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
+  // Auto-restore WhatsApp sessions on mount + poll for status
+  const { sessions, setSessions } = useApp();
+  React.useEffect(() => {
+    fetchSessionsOnce();
+    const interval = setInterval(fetchSessionsOnce, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  async function fetchSessionsOnce() {
+    try {
+      const r = await fetch("/api/sessions");
+      if (r.ok) setSessions(await r.json());
+    } catch {}
+  }
+
   return (
     <div className="h-screen flex overflow-hidden bg-background">
       <div className="absolute top-0 left-0 right-0 z-50 h-0.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500" />
@@ -345,6 +360,55 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
   );
 }
 
+function WaStatusBadge() {
+  const sessions = useApp((s) => s.sessions);
+  const router = useRouter();
+  const connected = sessions.filter((s) => s.status === "connected");
+  const pending = sessions.filter((s) => s.status === "qr" || s.status === "connecting" || s.status === "reconnecting");
+  const noneActive = sessions.length === 0;
+  const allDisconnected = sessions.length > 0 && connected.length === 0 && pending.length === 0;
+
+  let label: string;
+  let dotClass: string;
+  if (noneActive) {
+    label = "No session";
+    dotClass = "bg-muted-foreground";
+  } else if (pending.length > 0) {
+    label = "Connecting…";
+    dotClass = "bg-amber-500 animate-pulse";
+  } else if (connected.length > 0) {
+    label = `${connected.length} connected`;
+    dotClass = "bg-emerald-500";
+  } else {
+    label = "Disconnected";
+    dotClass = "bg-rose-500";
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          onClick={() => router.push("/sessions")}
+          className="flex items-center gap-1.5 h-7 px-2 rounded-md hover:bg-muted transition-colors text-xs text-muted-foreground"
+        >
+          <span className="relative flex h-2 w-2">
+            {pending.length > 0 && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
+            )}
+            <span className={`relative inline-flex rounded-full h-2 w-2 ${dotClass}`} />
+          </span>
+          <span>{label}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        <p className="text-xs">WhatsApp sessions — click to manage</p>
+        {connected.length > 0 && <p className="text-xs text-emerald-500">{connected.map((s) => s.pushName || s.label).join(", ")} connected</p>}
+        {pending.length > 0 && <p className="text-xs text-amber-500">{pending.length} session(s) connecting…</p>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function Topbar({ onMobileMenu, notifCount }: { onMobileMenu: () => void; notifCount: number }) {
   const { setCommandOpen } = useApp();
   const router = useRouter();
@@ -373,6 +437,7 @@ function Topbar({ onMobileMenu, notifCount }: { onMobileMenu: () => void; notifC
       <div className="flex-1" />
 
       <div className="flex items-center gap-1">
+        <WaStatusBadge />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="sm" className="hidden md:flex gap-1.5 text-muted-foreground" onClick={() => router.push("/messaging")}>
