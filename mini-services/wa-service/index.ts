@@ -247,7 +247,6 @@ async function startSession(id: string, force: boolean = false): Promise<Session
 
   client.on("message", (msg: WAMessage) => {
     try {
-      console.log(msg,"senders mess")
       const fromJid = msg.from || "";
       const userPart = fromJid.split("@")[0] || "";
       const parts = userPart.split(":");
@@ -277,7 +276,6 @@ async function startSession(id: string, force: boolean = false): Promise<Session
           body: msg.body,
           timestamp: msg.timestamp,
           type: msg.type,
-          message:msg
         }),
       }).catch(() => {});
     } catch {}

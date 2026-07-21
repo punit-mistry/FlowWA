@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
+const WA_SERVICE = "http://127.0.0.1:3002";
+
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -43,6 +45,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id } = await params;
     const body = await req.json();
+
+    const chat = await db.chat.findUnique({
+      where: { id },
+      include: { contact: true, session: true },
+    });
+    if (!chat) return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+
+    const phone = chat.contact.phone.replace(/[^\d]/g, "");
+    const sessionId = chat.sessionId;
+
+    if (!chat.session || chat.session.status !== "connected") {
+      return NextResponse.json({ error: "WhatsApp session not connected. Connect WhatsApp first." }, { status: 400 });
+    }
+
+    let waResult: { ok?: boolean; messageId?: string; error?: string } = {};
+    try {
+      const waRes = await fetch(`${WA_SERVICE}/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, to: phone, message: body.body ?? "" }),
+        signal: AbortSignal.timeout(30000),
+      });
+      waResult = await waRes.json();
+    } catch (e: any) {
+      waResult = { error: e?.message || "wa-service unreachable" };
+    }
+
+    const sentOk = waResult?.ok === true;
     const msg = await db.message.create({
       data: {
         chatId: id,
@@ -51,24 +81,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         body: body.body ?? "",
         mediaUrl: body.mediaUrl,
         fileName: body.fileName,
-        status: "sent",
+        status: sentOk ? "sent" : "failed",
         fromMe: true,
       },
     });
+
     await db.chat.update({
       where: { id },
       data: { lastMessage: body.body ?? "", lastMessageAt: new Date(), unread: 0 },
     });
-    setTimeout(async () => {
-      try {
-        await db.message.update({ where: { id: msg.id }, data: { status: "delivered" } });
-      } catch { /* */ }
-    }, 1500);
-    setTimeout(async () => {
-      try {
-        await db.message.update({ where: { id: msg.id }, data: { status: "read" } });
-      } catch { /* */ }
-    }, 4000);
+
+    if (!sentOk) {
+      return NextResponse.json({
+        id: msg.id, direction: "outbound", type: msg.type, body: msg.body,
+        status: "failed", fromMe: true, createdAt: msg.createdAt.toISOString(),
+        waError: waResult.error || "send failed",
+      }, { status: 502 });
+    }
+
     return NextResponse.json({
       id: msg.id, direction: "outbound", type: msg.type, body: msg.body,
       status: msg.status, fromMe: true, createdAt: msg.createdAt.toISOString(),
