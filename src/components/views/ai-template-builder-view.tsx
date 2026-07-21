@@ -196,9 +196,13 @@ export function AITemplateBuilderView() {
     }
   };
 
-  const useInCampaign = (msg: string) => {
-    const encoded = encodeURIComponent(msg);
-    router.push(`/messaging?template=${encoded}`);
+  const useInCampaign = async (msg: string) => {
+    try {
+      await navigator.clipboard.writeText(msg);
+      toast.success("Template copied! Open Bulk Messaging to paste it.", { duration: 4000 });
+    } catch {
+      toast.error("Failed to copy");
+    }
   };
 
   const handleCopy = async (text: string, idx: number) => {
